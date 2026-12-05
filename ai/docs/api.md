@@ -78,8 +78,8 @@ Kırmızı bildirimi yalnızca kural motoru üretir; AI üretemez ve acil durumu
 | `MYOSA_ARAC_MODU` | `ici` (varsayılan) \| `surec` |
 | `MYOSA_DEV_AUTH` | `1`: SQLite'ta `Bearer dev:<user_id>` kabul edilir; secret ayarsızken `/events` açılır |
 | `MYOSA_DEV_ENDPOINTS` | `1`: eski geliştirme uçları açılır |
-| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_TIMEOUT` | Model (varsayılan Together AI; sahte LLM için `http://127.0.0.1:8799/v1`) |
-| `REFAKAT_REASONING_EFFORT` | Model akıl yürütme düzeyi (varsayılan `low`, `''` kapatır) |
+| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_TIMEOUT` | Model (varsayılan OpenRouter, `anthropic/claude-haiku-5.5`; sahte LLM için `http://127.0.0.1:8799/v1`) |
+| `REFAKAT_REASONING_EFFORT` | Model akıl yürütme düzeyi (varsayılan boş: kapalı; `low` açar) |
 | `REFAKAT_NOW` | Demo için sabit saat (ISO) |
 | `REFAKAT_DB_PATH` | SQLite dosyası |
 | `REFAKAT_SCHEDULER` | `1`: yerel zamanlayıcı (yalnızca SQLite; Supabase'de olaylar `pg_cron`'dan gelir) |

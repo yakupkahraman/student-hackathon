@@ -1,7 +1,8 @@
-"""Model olusturma. Gercek LLM: Meta Muse Glimmer 30B (Together AI, OpenAI uyumlu Chat Completions).
+"""Model olusturma. Gercek LLM: OpenRouter uzerinden (OpenAI uyumlu Chat Completions), varsayilan Claude Haiku.
 LLM_BASE_URL sahte LLM'i (fake_llm) gosteriyorsa ayni yol kullanilir.
 
-REFAKAT_REASONING_EFFORT: varsayilan 'low'; saglayici bilinmeyen parametreyi reddederse '' (bos) yapin.
+REFAKAT_REASONING_EFFORT: varsayilan bos (dusunme kapali). Dusunme her model cagrisina gecikme ekler ve hasta ajani bir cevapta birkac kez cagirir;
+hasta kisa ve hizli cevap bekler. Gerekirse 'low' verilebilir.
 """
 import os
 
@@ -14,7 +15,7 @@ set_tracing_disabled(True)
 
 
 def reasoning_effort() -> str | None:
-    v = os.environ.get("REFAKAT_REASONING_EFFORT", "low")
+    v = os.environ.get("REFAKAT_REASONING_EFFORT", "")
     return v or None
 
 
@@ -29,6 +30,6 @@ def get_model() -> OpenAIChatCompletionsModel:
         base_url=config.LLM_BASE_URL,
         api_key=config.LLM_API_KEY or "yok",   # sahte LLM anahtar istemez
         max_retries=1,
-        timeout=float(os.environ.get("LLM_TIMEOUT", "90")),
+        timeout=float(os.environ.get("LLM_TIMEOUT", "30")),
     )
     return OpenAIChatCompletionsModel(model=config.LLM_MODEL, openai_client=client)

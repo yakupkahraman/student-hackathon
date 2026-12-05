@@ -35,9 +35,10 @@ def db_path() -> str:
     return get("REFAKAT_DB_PATH", str(PKG_ROOT / "data" / "myosa.db"))
 
 
-LLM_BASE_URL = get("LLM_BASE_URL", "https://api.together.ai/v1")
+# OpenRouter (OpenAI uyumlu). Haiku: hizli, Turkcesi iyi, arac cagirmada guvenilir ve ucuz.
+LLM_BASE_URL = get("LLM_BASE_URL", "https://openrouter.ai/api/v1")
 LLM_API_KEY = get("LLM_API_KEY")
-LLM_MODEL = get("LLM_MODEL", "meta-models/Muse-Glimmer-30B")
+LLM_MODEL = get("LLM_MODEL", "anthropic/claude-haiku-5.5")
 
 
 # --- Supabase (tek veri kaynagi) -------------------------------------------
