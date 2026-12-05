@@ -386,7 +386,7 @@ def final_answer(role: str, user_text: str, results: dict[str, list], called: li
         return _kisi_answer(results["find_person"][0])
     if "get_current_activity" in results:
         r = results["get_current_activity"][0]
-        simdi = find_key(r, ("current", "simdi", "su_an", "now"))
+        simdi = find_key(r, ("current", "simdi", "su_an"))
         sirada = find_key(r, ("next", "siradaki", "sonraki"))
         def _t(x):
             return (x.get("title") or x.get("baslik") or x.get("etiket") or x.get("ad")) if isinstance(x, dict) else x

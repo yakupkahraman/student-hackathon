@@ -67,7 +67,7 @@ GUIDANCE_KOLONLAR = ["id", "title", "content", "source", "tags", "embedding"]
 def load_guidance(yenile: bool = False) -> int:
     """Tablo bossa (ya da yenile=True ise) rehber metinlerini embedding ile ekler; eklenen sayiyi dondurur."""
     if yenile:
-        db.execute("DELETE FROM guidance")
+        db.execute("DELETE FROM guidance WHERE id IS NOT NULL")  # Supabase pg_safeupdate WHERE'siz DELETE'i reddeder
     elif db.one("SELECT id FROM guidance LIMIT 1"):
         return 0
     return toplu_ekle("guidance", GUIDANCE_KOLONLAR, guidance_satirlari())

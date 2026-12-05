@@ -276,7 +276,7 @@ def seed_ai(hasta_id: str = HASTA_ID, days: int = 21, research_patients: int = 2
         _hasta_verisi(w, rng, hasta_id, simdi, days)
         _kohort(w, rng, research_patients, days, simdi.date())
         sayi = w.flush()
-    db.execute("DELETE FROM guidance")
+    db.execute("DELETE FROM guidance WHERE id IS NOT NULL")  # Supabase pg_safeupdate WHERE'siz DELETE'i reddeder
     sayi["guidance"] = toplu_ekle("guidance", GUIDANCE_KOLONLAR, guidance_satirlari())
     sayi["persons"] = int(db.one("SELECT COUNT(*) AS n FROM persons WHERE patient_id=?", (hasta_id,))["n"])
     return sayi

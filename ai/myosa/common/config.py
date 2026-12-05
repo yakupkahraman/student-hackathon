@@ -9,15 +9,18 @@ ORTAK_SCHEMA_PATH = PKG_ROOT / "data" / "ortak_sqlite.sql"   # public tablolarin
 
 
 def _load_dotenv() -> None:
-    env = AI_ROOT / ".env"
-    if not env.exists():
-        return
-    for line in env.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
+    # Önce ai/.env, sonra depo kökündeki .env (ekip anahtarları köke koyabiliyor). Boş değerler
+    # atlanır ki ai/.env'deki boş satır kökteki dolu değeri gölgelemesin.
+    for env in (AI_ROOT / ".env", AI_ROOT.parent / ".env"):
+        if not env.exists():
             continue
-        k, v = line.split("=", 1)
-        os.environ.setdefault(k.strip(), v.strip())
+        for line in env.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            if v.strip():
+                os.environ.setdefault(k.strip(), v.strip())
 
 
 _load_dotenv()
