@@ -109,7 +109,7 @@ Kökteki [`render.yaml`](render.yaml) iki servisi tanımlar: `myosa-ai` (gerçek
 
 | Servis | Değerler |
 |---|---|
-| `myosa-ai` | `LLM_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `MYOSA_SHARED_SECRET` |
+| `myosa-ai` | `LLM_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SUPABASE_PUBLISHABLE_KEY`, `MYOSA_SHARED_SECRET` |
 | `myosa-mock-ai` | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` |
 
 Ardından uygulamadaki `AI_BASE_URL` değerini servisin `https://….onrender.com` adresi yapın; telefon kabloya gerek duymadan ulaşır. Ücretsiz servis 15 dakika boşta kalınca uyur ve yaklaşık bir dakikada uyanır; uygulama oturum açılınca servisi kendisi uyandırır. Sunumdan birkaç dakika önce adresi tarayıcıda açmak da yeter.

@@ -19,6 +19,9 @@ services:
         sync: false
       - key: SUPABASE_SERVICE_KEY
         sync: false
+      # Kullanıcı JWT'si bununla doğrulanır; verilmezse servis anahtarı kullanılır.
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
       # /events isteklerindeki X-Myosa-Secret; private.ayarlar'daki ai_shared_secret ile aynı olmalı.
       - key: MYOSA_SHARED_SECRET
         sync: false
