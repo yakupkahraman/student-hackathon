@@ -3,9 +3,10 @@ from datetime import datetime, timedelta
 
 from myosa.common import db
 from myosa.mcp_servers.analiz import metrics, server as srv
+from tests.conftest import PATIENT_ID
 from tests.helpers import call, stdio_server
 
-PID = "p-ayse"
+PID = PATIENT_ID
 NOW = datetime.fromisoformat("2026-12-05T16:45:00")
 
 
@@ -49,6 +50,20 @@ def test_kisisel_pencere_21_gun():
     assert w["guven"] == 0.9
     p = srv.get_hourly_pattern()
     assert p["saatler"][18]["sayi"] == 21 and len(p["saatler"]) == 24
+
+
+def test_gun_batimi_penceresi_hasta_kaydindan_gelir():
+    seed(days=3)
+    db.execute("UPDATE hastalar SET gun_batimi_bas='15:00', gun_batimi_bit='19:00' WHERE id=?", (PID,))
+    w = srv.get_risk_window()
+    assert w["kaynak"] == "genel_varsayim" and (w["baslangic"], w["bitis"]) == ("15:00", "19:00")
+
+
+def test_current_risk_son_nabiz_vitals_tablosundan():
+    seed(days=21, today_hr=101)
+    r = srv.get_current_risk()
+    assert r["son_nabiz"]["deger"] == 101 and r["son_nabiz"]["zaman"].startswith("2026-12-05T16:35")
+    assert srv.get_current_risk()["risk_penceresi"]["kaynak"] == "kisisel_veri"
 
 
 def test_baseline_ve_gelisim():

@@ -17,6 +17,7 @@ import uuid
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
+from myosa.ajanlar import kurallar
 from myosa.ajanlar.router import fallback_decision
 from myosa.ajanlar.util import find_dicts, find_key, hhmm, norm, parse_tool_output
 
@@ -66,42 +67,59 @@ def _call(_n: str, **args) -> dict:
     return {"name": _n, "args": args}
 
 
+_ISIM_DEGIL = {"kim", "kimdi", "kimdir", "bu", "o", "su", "peki", "ama", "ben", "nerede", "nerde", "neredeyim", "nerdeyim",
+               "ne", "nasil", "neden", "bugun", "simdi", "evim", "eve", "ilacimi", "ilac", "ictim", "yardim", "bana",
+               "bir", "evet", "hayir", "merhaba", "selam"}
+
+
 def _extract_name(text: str) -> str | None:
-    """'Elif kim?' -> Elif ; "Elif'in" -> Elif"""
+    """'Ahmet kim?' -> Ahmet ; "Ahmet'in" -> Ahmet ; "Mehmet nerede?" -> Mehmet. Soru sozcukleri isim sayilmaz."""
     toks = re.findall(r"[\wÇĞİÖŞÜçğıöşü]+(?:'[\wçğıöşü]+)?", text)
-    stop = {"bu", "kim", "bu kim", "peki", "ama", "şu", "o", "bu", "kimdi", "kimdir"}
-    for i, t in enumerate(toks):
+    for t in toks:
         base = t.split("'")[0]
-        if norm(base) in {"kim", "kimdi", "kimdir"} or base.lower() in stop:
-            continue
-        if base[:1].isupper() and i == 0 or (base[:1].isupper() and i > 0):
+        if base[:1].isupper() and norm(base) not in _ISIM_DEGIL:
             return base
-    for i, t in enumerate(toks):                       # "kardesim kim" -> iliski sozcugu
+    for t in toks:                                     # "kardesim kim" -> iliski sozcugu
         if norm(t) in {"torunum", "kizim", "oglum", "esim", "komsum", "kardesim", "annem", "babam", "damadim", "gelinim"}:
             return norm(t).rstrip("m")
     return None
 
 
 # ---------------------------------------------------------------- arac secimi (tur 1)
-def plan_patient(text: str, tools: set[str]) -> list[dict]:
+def _log_ilac_args(schemas: dict | None) -> dict:
+    """log_medication_taken'in zorunlu parametrelerini (varsa) en makul degerle doldurur; hepsi opsiyonelse bos."""
+    sch = (schemas or {}).get("log_medication_taken") or {}
+    params = sch.get("parameters") or {}
+    args = {}
+    for p in params.get("required", []):
+        args[p] = "sabah ilacı" if any(k in p.lower() for k in ("etiket", "label", "ad", "name", "ilac")) else ""
+    return args
+
+
+def plan_patient(text: str, tools: set[str], schemas: dict | None = None) -> list[dict]:
     t = norm(text)
+    toks = set(re.findall(r"[a-z0-9]+", t))
+    soru = kurallar.soru_mu(text)
     calls: list[dict] = []
-    if re.search(r"ilac|ictim|hap\b|doz", t):
-        calls.append(_call("get_medication_status"))
-    if re.search(r"\bkim\b", t):
+    if re.search(r"ne yapiyordum|ne yapacagim|siradaki|programim|bugun ne", t):
+        calls.append(_call("get_current_activity"))
+    elif re.search(r"ilac|ictim|\bhap\b|\bdoz", t):
+        if not soru and toks & {"ictim", "aldim", "yuttum"}:
+            calls.append(_call("log_medication_taken", **_log_ilac_args(schemas)))
+        else:
+            calls.append(_call("get_medication_status"))
+    if re.search(r"\beve\b|eve nasil|kayboldum|nerdeyim|neredeyim|yolumu", t):
+        calls.append(_call("get_route_home"))
+    elif toks & {"kim", "kimdi", "kimdir"} or toks & {"nerede", "nerde"}:
         name = _extract_name(text)
         if name:
             calls.append(_call("find_person", name=name))
-    if re.search(r"ne yapiyordum|ne yapacagim|siradaki|programim|bugun ne", t):
-        calls.append(_call("get_current_activity"))
-    if re.search(r"\beve\b|eve nasil|kayboldum|nerdeyim|neredeyim|yolumu", t):
-        calls.append(_call("get_route_home"))
-    if not calls and re.search(r"hatirl|ani\b|anlat|nerede", t):
+    if not calls and re.search(r"hatirl|ani\b|anlat", t):
         calls.append(_call("search_memories", query=text))
     return calls
 
 
-def plan_cikarim(text: str, tools: set[str]) -> list[dict]:
+def plan_cikarim(text: str, tools: set[str], schemas: dict | None = None) -> list[dict]:
     t = norm(text)
     calls: list[dict] = []
     if re.search(r"ictim mi|unuttum|hatirlamiyorum|hatirlayamiyorum", t):
@@ -145,7 +163,7 @@ def _sahiplik(kelime: str) -> str:
     return kelime + ek
 
 
-def plan_bakim_veren(text: str, tools: set[str]) -> list[dict]:
+def plan_bakim_veren(text: str, tools: set[str], schemas: dict | None = None) -> list[dict]:
     t = norm(text)
     calls = [_call("get_risk_window"), _call("get_hourly_pattern"), _call("get_strategy_scores"),
              _call("search_guidance", query=text)]
@@ -162,12 +180,12 @@ def plan_bakim_veren(text: str, tools: set[str]) -> list[dict]:
     return calls
 
 
-def plan_gozetim(text: str, tools: set[str]) -> list[dict]:
+def plan_gozetim(text: str, tools: set[str], schemas: dict | None = None) -> list[dict]:
     return [_call(n) for n in ("get_current_risk", "get_risk_window", "detect_changes", "get_strategy_scores",
                                "get_heart_rate", "check_safe_zone")]
 
 
-def plan_rapor(text: str, tools: set[str]) -> list[dict]:
+def plan_rapor(text: str, tools: set[str], schemas: dict | None = None) -> list[dict]:
     return [_call("create_daily_family_report")]
 
 
@@ -175,7 +193,43 @@ PLANNERS = {"hasta": plan_patient, "cikarim": plan_cikarim, "bakim_veren": plan_
             "gozetim": plan_gozetim, "rapor": plan_rapor}
 
 
-def plan_gozetim_actions(results: dict[str, list], tools: set[str]) -> list[dict]:
+def _doldur(ad: str, schemas: dict | None, mesaj: str, baslik: str = "") -> dict:
+    """Aracin sema parametrelerini anlamlarina gore doldurur (message/metin, baslik, level/seviye, calm_mode)."""
+    sch = (schemas or {}).get(ad)
+    if sch is None:                                    # sema verilmediyse eski imza
+        return {"message": mesaj, "calm_mode": True} if ad == "speak_to_patient" else {"level": "info", "message": mesaj}
+    props = (sch.get("parameters") or {}).get("properties") or {}
+    desc = norm(json.dumps(sch, ensure_ascii=False))
+    args: dict = {}
+    for p, spec in props.items():
+        pl = p.lower()
+        if pl in ("message", "mesaj", "metin", "text", "icerik"):
+            args[p] = mesaj
+        elif pl in ("baslik", "title", "konu"):
+            args[p] = baslik or mesaj[:60]
+        elif pl in ("level", "seviye"):
+            enum = spec.get("enum") or []
+            if enum:
+                args[p] = next((x for x in ("sari", "info", "warning") if x in enum), enum[0])
+            else:
+                args[p] = "sari" if "sari" in desc else "info"
+        elif pl == "calm_mode":
+            args[p] = True
+    return args
+
+
+def _sakinlestirici(messages: list[dict]) -> str | None:
+    """Sistem istemindeki 'Sakinlestirenler: a, b.' satirindan ilk oge."""
+    for m in messages:
+        if m.get("role") in ("system", "developer"):
+            mt = re.search(r"Sakinlestirenler: ([^.]+)\.", _text(m.get("content")))
+            if mt:
+                return mt.group(1).split(",")[0].strip()
+    return None
+
+
+def plan_gozetim_actions(results: dict[str, list], tools: set[str], schemas: dict | None = None,
+                         messages: list[dict] | None = None) -> list[dict]:
     """Tur 2: okunan veriye gore hastaya soyle / aileye bildir."""
     risk = None
     r = results.get("get_current_risk")
@@ -198,46 +252,98 @@ def plan_gozetim_actions(results: dict[str, list], tools: set[str]) -> list[dict
         if d:
             best = d[0].get("yontem") or d[0].get("name") or d[0].get("strategy_name")
     ipucu = f" {best} iyi gelebilir." if best else ""
-    calls = [_call("speak_to_patient", message="Hava biraz serinledi. Gel birlikte bir çay içelim, sakince oturalım.",
-                   calm_mode=True),
-             _call("notify_family", level="info",
-                   message="Akşam saatlerine yaklaşırken huzursuzluk işaretleri görüldü." + ipucu +
-                           " Yanında olmak ve sakin bir ortam sağlamak iyi gelebilir.")]
-    return calls
+    sak = _sakinlestirici(messages or [])
+    hasta_cumle = (f"Biraz sakinleşelim. {sak} iyi gelebilir." if sak
+                   else "Hava biraz serinledi. Gel birlikte bir çay içelim, sakince oturalım.")
+    aile_cumle = ("Akşam saatlerine yaklaşırken huzursuzluk işaretleri görüldü." + ipucu +
+                  " Yanında olmak ve sakin bir ortam sağlamak iyi gelebilir.")
+    return [_call("speak_to_patient", **_doldur("speak_to_patient", schemas, hasta_cumle)),
+            _call("notify_family", **_doldur("notify_family", schemas, aile_cumle, "Akşam huzursuzluğu işaretleri"))]
 
 
 # ---------------------------------------------------------------- final cevap (tur sonu)
+def _etiket(it: dict) -> str:
+    """Ilac etiketi ('sabah ilacı'). Ilac adi/doz asla kullanilmaz; etiket yoksa saatten turetilir."""
+    e = it.get("etiket") or it.get("label")
+    if e:
+        return str(e)
+    h = hhmm(it.get("saat") or it.get("time") or it.get("scheduled_time") or it.get("dose_time"))
+    if h:
+        return "sabah ilacı" if int(h[:2]) < 15 else "akşam ilacı"
+    return "ilacı"
+
+
+def _belirtme_ilac(etiket: str) -> str:
+    return etiket[:-5] + "ilacını" if etiket.endswith("ilacı") else etiket + "nı"
+
+
 def _meds_answer(res) -> str:
-    items = find_dicts(res, ("taken", "alindi", "taken_at", "durum", "status"))
+    items = find_dicts(res, ("alindi", "taken", "taken_at"))
     alinanlar, bekleyen = [], []
     for it in items:
-        name = it.get("name") or it.get("medication") or it.get("ilac") or "ilacını"
-        sched = hhmm(it.get("scheduled_time") or it.get("time") or it.get("saat") or it.get("dose_time"))
-        taken = it.get("taken")
+        taken = it.get("alindi", it.get("taken"))
         if taken is None:
-            taken = it.get("alindi")
-        if taken is None:
-            taken = bool(it.get("taken_at")) or str(it.get("durum") or it.get("status")).lower() in ("taken", "alindi", "alındı")
-        at = sched or hhmm(it.get("taken_at"))
-        (alinanlar if taken else bekleyen).append((name, at))
+            taken = bool(it.get("taken_at"))
+        e = _etiket(it)
+        if taken:
+            alinanlar.append((e, hhmm(it.get("zaman") or it.get("taken_at"))))
+        else:
+            bekleyen.append((e, hhmm(it.get("saat") or it.get("time"))))
+    if not alinanlar and not bekleyen:
+        return "Emin değilim. İstersen ailene sorabiliriz."
+    iclen = " ve ".join(_belirtme_ilac(e) for e, _ in alinanlar)
+    saat = next((z for _, z in alinanlar if z), None)
+    iclen += f" içtin (saat {saat})" if saat else " içtin"
+    # Saati bilmeden "kaçırdın" demeyiz; yalnızca kayıt olmadığını ve dozun saatini söyleriz.
+    bek = " ve ".join(e.replace("ilacı", "ilacın") + (f" ({z})" if z else "") for e, z in bekleyen)
     if alinanlar and not bekleyen:
-        zamanlar = ", ".join(a for _, a in alinanlar if a)
-        return f"Evet, ilacını bugün {zamanlar} dozunda içtin." if zamanlar else "Evet, ilacını içtin."
+        return f"Evet, {iclen}."
     if alinanlar:
-        z = ", ".join(a for _, a in alinanlar if a)
-        b = ", ".join(a for _, a in bekleyen if a)
-        return f"{z} dozunu içtin. {b} dozu henüz görünmüyor." if z else f"Bir kısmını içtin. {b} dozu bekliyor."
-    if bekleyen:
-        b = ", ".join(a for _, a in bekleyen if a)
-        return f"Henüz içmedin. {b} dozu seni bekliyor." if b else "Henüz içmedin."
-    return "Emin değilim. İstersen ailene sorabiliriz."
+        return f"{iclen[0].upper() + iclen[1:]}. {bek[0].upper() + bek[1:]} için bugün henüz kayıt yok."
+    return f"Bugün {bek} için henüz kayıt yok."
+
+
+def _ilac_kaydi_answer(r) -> str:
+    if isinstance(r, dict) and r.get("ok") is False:
+        kod = r.get("error")
+        if kod == "already_taken":
+            z = hhmm(find_key(r, ("taken_at", "zaman", "alindi_zamani")))
+            return f"Bu ilacı bugün zaten içmişsin{f' (saat {z})' if z else ''}. Tekrar içmene gerek yok."
+        if kod in ("invalid", "not_found"):
+            return "Şu saatte bekleyen bir ilacın görünmüyor. Bir sonraki ilaç saatinde hatırlatırım."
+        return "İlacı şu an kaydedemedim. İstersen ailene haber verebilirim."
+    durum = find_key(r, ("durum",))
+    if durum == "zaten_alindi":
+        z = hhmm(find_key(r, ("zaman", "taken_at")))
+        return f"Bu ilacı bugün zaten içmişsin{f' (saat {z})' if z else ''}. Tekrar içmene gerek yok."
+    if durum in ("jwt_yok", "bulunamadi"):
+        return "İlacı şu an kaydedemedim. İstersen ailene haber verebilirim."
+    return "Tamam, ilacını içtiğini not aldım. Teşekkürler."
+
+
+def _kisi_answer(r) -> str:
+    if isinstance(r, dict) and r.get("ok") is False:
+        return "Emin değilim. Birlikte aileye bakalım mı?"
+    sorulursa = find_key(r, ("sorulursa",))
+    if sorulursa:
+        return str(sorulursa)
+    if find_key(r, ("vefat", "vefat_etti", "deceased")):
+        return "Onu çok sevdiğini biliyoruz. İstersen bana bir anınızı anlat."
+    d = find_dicts(r, ("relation", "iliski", "yakinlik"))
+    if not d:
+        return "Emin değilim."
+    p = d[0]
+    ad = p.get("ad") or p.get("name") or "Bu kişi"
+    iliski = p.get("iliski") or p.get("relation") or p.get("yakinlik") or ""
+    not_ = p.get("not") or p.get("note") or p.get("description") or ""
+    return f"{ad}, senin {_sahiplik(iliski)}. {not_}".strip() if iliski else f"{ad} yakınlarından biri. {not_}".strip()
 
 
 def final_answer(role: str, user_text: str, results: dict[str, list], called: list[str]) -> str:
     if role == "router":
         return ""
     if role == "cikarim":
-        return "Kaydettim." if called else "Kaydedilecek bir şey yok."
+        return json.dumps({"eylem": kurallar.eylem_ozeti(user_text)}, ensure_ascii=False)
     if role == "rapor":
         rp = results.get("create_daily_family_report")
         if rp and isinstance(rp[0], dict) and rp[0].get("ok") is False:
@@ -272,25 +378,24 @@ def final_answer(role: str, user_text: str, results: dict[str, list], called: li
         parts.append("Belirgin bir değişiklik fark ederseniz doktorunuzla konuşmanızı öneririm.")
         return " ".join(parts)
     # hasta
+    if "log_medication_taken" in results:
+        return _ilac_kaydi_answer(results["log_medication_taken"][0])
     if "get_medication_status" in results:
         return _meds_answer(results["get_medication_status"][0])
     if "find_person" in results:
-        r = results["find_person"][0]
-        if isinstance(r, dict) and r.get("ok") is False:
-            return "Emin değilim. Birlikte aileye bakalım mı?"
-        d = find_dicts(r, ("relation", "iliski"))
-        if d:
-            p = d[0]
-            ad = p.get("ad") or p.get("name") or "Bu kişi"
-            return f"{ad}, senin {_sahiplik(p.get('iliski') or p.get('relation'))}. Seni çok seviyor."
-        return "Emin değilim."
+        return _kisi_answer(results["find_person"][0])
     if "get_current_activity" in results:
         r = results["get_current_activity"][0]
         simdi = find_key(r, ("current", "simdi", "su_an", "now"))
         sirada = find_key(r, ("next", "siradaki", "sonraki"))
         def _t(x):
-            return (x.get("title") or x.get("baslik")) if isinstance(x, dict) else x
+            return (x.get("title") or x.get("baslik") or x.get("etiket") or x.get("ad")) if isinstance(x, dict) else x
+        eylem = find_key(r, ("son_eylem", "eylem"))
+        if isinstance(eylem, dict):
+            eylem = eylem.get("eylem") or eylem.get("metin")
         parts = []
+        if eylem:
+            parts.append(f"Notum şöyle: en son {eylem}.")
         if simdi:
             parts.append(f"Şu an {_t(simdi)} zamanı.")
         if sirada:
@@ -311,7 +416,7 @@ def final_answer(role: str, user_text: str, results: dict[str, list], called: li
 
 
 # ---------------------------------------------------------------- karar
-def decide(messages: list[dict], tool_names: set[str]) -> dict:
+def decide(messages: list[dict], tool_names: set[str], tool_schemas: dict | None = None) -> dict:
     role = _agent_role(messages)
     user_text, called, results, rounds = _turn(messages)
     if role == "router":
@@ -326,9 +431,9 @@ def decide(messages: list[dict], tool_names: set[str]) -> dict:
 
     calls: list[dict] = []
     if rounds == 0:
-        calls = PLANNERS.get(role, plan_patient)(user_text, tool_names)
+        calls = PLANNERS.get(role, plan_patient)(user_text, tool_names, tool_schemas)
     elif rounds == 1 and role == "gozetim":
-        calls = plan_gozetim_actions(results, tool_names)
+        calls = plan_gozetim_actions(results, tool_names, tool_schemas, messages)
     calls = [c for c in calls if c["name"] in tool_names]
     # ayni arac iki kez cagrilmasin
     seen, uniq = set(), []
@@ -370,8 +475,8 @@ def _sse(resp: dict):
 @app.post("/v1/chat/completions")
 async def chat_completions(request: Request):
     body = await request.json()
-    tool_names = {t["function"]["name"] for t in body.get("tools") or [] if t.get("type") == "function"}
-    resp = _response(body.get("model", "fake"), decide(body.get("messages", []), tool_names))
+    schemas = {t["function"]["name"]: t["function"] for t in body.get("tools") or [] if t.get("type") == "function"}
+    resp = _response(body.get("model", "fake"), decide(body.get("messages", []), set(schemas), schemas))
     if body.get("stream"):
         return StreamingResponse(_sse(resp), media_type="text/event-stream")
     return JSONResponse(resp)

@@ -2,15 +2,28 @@
 
 Bu belge AI tarafındaki tüm MCP sunucularının ortak sözleşmesidir. Kod `ai/myosa/` altındadır.
 
+## Veri katmanı
+
+Tek veri kaynağı Supabase'dir. AI'nin iç tabloları `ai` şemasında (`supabase/migrations/20261205180000_ai_sema.sql`), ortak veri (hasta, ilaç, konum, bildirim, rapor, takvim...) `public` tablolarındadır. Yerelde ve testlerde aynı yapı SQLite'ta durur: `myosa/data/schema.sql` (ai tabloları) + `myosa/data/ortak_sqlite.sql` (public tabloların aynası). Demo hasta satırları: `myosa/data/ortak_demo.py::demo_ekle()`.
+
+**Backend seçimi** (`config.backend()`): `SUPABASE_URL` ve `SUPABASE_SERVICE_KEY` varsa `supabase`, yoksa `sqlite`; `MYOSA_DB_BACKEND=sqlite|supabase` ile zorlanır. Supabase'de `db.init_schema()` hiçbir şey yapmaz.
+
+**`db.py`**: `query`, `one`, `execute`, `insert`, `new_id`, `init_schema`, `reset_connection`. SQL her iki tarafta çalışmalı: `?` yer tutucu, tarihler ISO metin, sqlite'a özgü fonksiyon yok, tabloları şemasız yaz (`persons`, `hastalar`). Supabase'de `?` → `$1..$n` çevrilir ve SQL `POST /rest/v1/rpc/ai_sorgu` (SELECT, jsonb dizi döner) ya da `ai_calistir` (DML, satır sayısı) ile service key kullanılarak gönderilir. Parametreler Postgres'te tipsiz metin literal olur: `ai` tablolarındaki bayraklar için `1/0`, public boolean kolonları için `True/False` ver. `ai` tablolarında zamanlar TEXT ISO'dur; public tablolarda timestamptz (Supabase) ya da TEXT (SQLite) olduğundan okurken `kaynak.yerel()` kullan. Postgres'te `patient_id` bazı ai tablolarında `uuid` (persons, memories, messages, reminders), bazılarında `text`'tir (gözlem/ölçüm/koçluk/araştırma; kohort hastaları `hastalar`'da yok): iki tür tabloyu `JOIN` ederken tipleri açıkça cast et.
+
+**`kaynak.py`** (ortak verinin tek erişim noktası; hasta `session.current().patient_id`'dir):
+`hasta_bul(user_id, rol)`, `hasta()`, `ad()`, `takma_ad()`, `aile()`, `vefat_edenler()`, `rutin()`, `sakinlestirenler()`, `tetikleyiciler()`, `refakatciler()`, `ilac_saatleri()`, `ilac_kayitlari(tarih)`, `ilac_durumu(tarih)`, `ilac_alindi(ilac_saati_id, kaynak)`, `acil_baslat(kanit)`, `son_konum()`, `konumlar(tarih)`, `guvenli_bolgeler()`, `ev()`, `bugunku_takvim()`, `bildirim_yaz(seviye, sinyal, baslik, metin, kanit)` (yalnızca sarı/turuncu, tekrar yazmaz), `cikti_yaz(tur, metin, ses_yolu)`, `kayit_yaz(transkript, yapilandirilmis)`, `bugunku_kayitlar()`, `bekleyen_mesajlar(simdi)`, `mesaj_iletildi(id, zaman)`, `rapor_var(tur, tarih)`, `rapor_yaz(...)`, `gunluk_ozet_yaz(tarih, ozet)`, `bildirim_sayilari(tarih)`, `yerel(ts)`. Zamanlar hasta yerel saatinde naive ISO döner. İlaç teyidi Supabase'de kullanıcı JWT'siyle `ilac_alindi` RPC'sinden geçer (JWT yoksa `{"durum":"jwt_yok"}`).
+
+**`session.oturum(patient_id, role, conversation_id=None, now=None, user_jwt=None)`**: contextvars tabanlı bağlam; `current()`, `now()`, `now_iso()`, `today()`, `user_jwt()` önce buna, yoksa ortam değişkenlerine (`REFAKAT_*`, `MYOSA_USER_JWT`) bakar. `now()` hastanın yerel saatidir (naive; aware gelirse `Europe/Istanbul`'a çevrilir). `RefakatServer.araclar` (ad → sarmalanmış fonksiyon) ve `.yazma` (yazma aracı adları) tek süreçte araç modu içindir. `common/supabase.py`: `kullanici_id(jwt)`, `rpc(ad, govde, jwt=None)`.
+
 ## Ortak kurallar (hepsi zorunlu)
 - Kalıp: `myosa/common/server_base.py` içindeki `RefakatServer`. Her sunucu `myosa/mcp_servers/<ad>/server.py` dosyasında, `srv = RefakatServer("<ad>")`, araçlar `@srv.tool()` (okuma) veya `@srv.tool(write=True)` (yazma, denetim kaydı bırakır), en altta `if __name__ == "__main__": srv.run()`.
 - **`patient_id` hiçbir aracın parametresi değildir.** `session.current().patient_id` kullanılır. Saat için her zaman `session.now()` / `session.today()` (demo saati `REFAKAT_NOW`).
-- Veritabanı: `myosa/common/db.py` (`db.query`, `db.one`, `db.insert`, `db.execute`). Şema: `myosa/data/schema.sql`. Şemaya kolon eklemek gerekiyorsa kendin ekleme; raporunda belirt.
+- Veritabanı: `myosa/common/db.py`; ortak veri için `myosa/common/kaynak.py` (yukarıdaki Veri katmanı). Ai tabloları: `myosa/data/schema.sql`. Şemaya kolon eklemek gerekiyorsa kendin ekleme; raporunda belirt.
 - Dönüşler: `errors.ok(**veri)` veya `errors.err(kod, mesaj, **ek)`. Kodlar: `not_found`, `ambiguous` (aday listesiyle), `already_taken`, `forbidden`, `insufficient_data`, `invalid`, `rate_limited`.
 - Docstring'ler **Türkçe ve kısa**: model aracı buna bakarak seçer. Parametreler basit tipler (str, int, float, bool, list[str]).
 - Kritik kurallar sunucuda uygulanır, ajana bırakılmaz (çift doz, acil bildirim, bildirim sınırı).
 - Her araç düz fonksiyon olarak da çağrılabilir; testler önce doğrudan çağırır, en az bir test `tests/helpers.py::stdio_server` ile gerçek stdio üzerinden çağırır.
-- Testler `tests/test_<sunucu>.py`, `conftest.py` fixture'ları otomatik: geçici DB, hasta `p-ayse`, saat `2026-12-05T16:45:00`, rol `sistem`. Rol testleri için `as_role("hasta")`.
+- Testler `tests/test_<sunucu>.py`, `conftest.py` fixture'ları otomatik: geçici SQLite, demo hasta `tests.conftest.PATIENT_ID` (`00000000-0000-4000-b000-000000000001`), saat `2026-12-05T16:45:00`, rol `sistem`. Rol testleri için `as_role("hasta")`.
 
 ## Sunucular ve araçlar
 

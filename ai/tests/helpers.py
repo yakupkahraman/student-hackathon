@@ -16,7 +16,7 @@ AI_ROOT = Path(__file__).resolve().parents[1]
 
 
 def server_env(role: str, conversation_id: str = "test-conv") -> dict:
-    env = {k: os.environ[k] for k in ("REFAKAT_DB_PATH", "REFAKAT_PATIENT_ID", "REFAKAT_NOW", "PATH") if k in os.environ}
+    env = {k: os.environ[k] for k in ("REFAKAT_DB_PATH", "REFAKAT_PATIENT_ID", "REFAKAT_NOW", "MYOSA_DB_BACKEND", "PATH") if k in os.environ}
     env.update({"REFAKAT_AGENT_ROLE": role, "REFAKAT_CONVERSATION_ID": conversation_id, "PYTHONPATH": str(AI_ROOT)})
     return env
 

@@ -1,22 +1,15 @@
-"""konum: son konum, guvenli bolge, eve donus tarifi, cikis/donus olaylari."""
+"""konum: son konum, guvenli bolgeler, eve donus tarifi, cikis/donus olaylari (ortak veri: kaynak)."""
 import math
 import re
 from datetime import datetime
 
-from myosa.common import db, session
+from myosa.common import kaynak, session
 from myosa.common.errors import err, ok
 from myosa.common.server_base import RefakatServer
+from myosa.rules.geo import bolge_icinde, en_yakin_bolge, ev_ile, haversine_m as _haversine_m
 
 srv = RefakatServer("konum")
 YONLER = ["kuzey", "kuzeydoğu", "doğu", "güneydoğu", "güney", "güneybatı", "batı", "kuzeybatı"]
-
-
-def _haversine_m(lat1, lon1, lat2, lon2) -> float:
-    r = 6371000.0
-    p1, p2 = math.radians(lat1), math.radians(lat2)
-    dp, dl = p2 - p1, math.radians(lon2 - lon1)
-    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-    return 2 * r * math.asin(math.sqrt(a))
 
 
 def _bearing(lat1, lon1, lat2, lon2) -> float:
@@ -28,19 +21,6 @@ def _bearing(lat1, lon1, lat2, lon2) -> float:
 
 def _yon(deg: float) -> str:
     return YONLER[int((deg + 22.5) // 45) % 8]
-
-
-def _home(pid):
-    p = db.one("SELECT home_lat, home_lon, home_address, safe_radius_m FROM patients WHERE id=?", (pid,))
-    if not p or p["home_lat"] is None:
-        return None
-    p["safe_radius_m"] = p["safe_radius_m"] or 300
-    return p
-
-
-def _latest(pid, now):
-    return db.one("SELECT ts, lat, lon, label FROM locations WHERE patient_id=? AND ts<=? ORDER BY ts DESC LIMIT 1",
-                  (pid, now.isoformat(timespec="seconds")))
 
 
 def _round_m(m: float) -> int:
@@ -58,63 +38,84 @@ def _street(address: str | None) -> str | None:
 
 
 def _ctx():
-    pid = session.current().patient_id
-    h = _home(pid)
-    return pid, h, session.now()
+    ev = kaynak.ev()
+    if ev["enlem"] is None:
+        return None, None, session.now()
+    return ev, ev_ile(kaynak.guvenli_bolgeler(), ev), session.now()
+
+
+def _gun_konumlari(tarih: str | None, now: datetime) -> list[dict]:
+    """Gunun konumlari (simdiden sonrakiler sayilmaz), zaman sirali."""
+    simdi = now.isoformat(timespec="seconds")
+    return [k for k in kaynak.konumlar(tarih) if k["zaman"] <= simdi]
+
+
+def _son(now: datetime) -> dict | None:
+    pts = _gun_konumlari(None, now)
+    if pts:
+        return pts[-1]
+    s = kaynak.son_konum()
+    return s if s and s["zaman"] <= now.isoformat(timespec="seconds") else None
+
+
+def _icinde(bolgeler: list[dict], k: dict) -> dict | None:
+    return bolge_icinde(bolgeler, k["enlem"], k["boylam"], k["zaman"][11:16])
 
 
 @srv.tool()
 def get_current_location() -> dict:
     """Hastanın son konumu ve evden uzaklığı (metre)."""
-    pid, h, now = _ctx()
-    if not h:
+    ev, bl, now = _ctx()
+    if not ev:
         return err("not_found", "Ev konumu tanımlı değil")
-    loc = _latest(pid, now)
+    loc = _son(now)
     if not loc:
         return err("insufficient_data", "Konum verisi yok")
-    d = _haversine_m(loc["lat"], loc["lon"], h["home_lat"], h["home_lon"])
-    return ok(lat=loc["lat"], lon=loc["lon"], ts=loc["ts"], label=loc["label"], evden_uzaklik_m=round(d),
-              guvenli_bolgede=d <= h["safe_radius_m"])
+    d = _haversine_m(loc["enlem"], loc["boylam"], ev["enlem"], ev["boylam"])
+    b = _icinde(bl, loc)
+    return ok(lat=loc["enlem"], lon=loc["boylam"], ts=loc["zaman"], label=loc["bilinen_yer"], evden_uzaklik_m=round(d),
+              guvenli_bolgede=b is not None, bolge=b["ad"] if b else None)
 
 
 @srv.tool()
 def check_safe_zone() -> dict:
-    """Güvenli bölgede mi? Değilse ne kadar dışarıda ve kaç dakikadır."""
-    pid, h, now = _ctx()
-    if not h:
+    """Güvenli bölgelerden birinde mi? Değilse ne kadar dışarıda ve kaç dakikadır."""
+    ev, bl, now = _ctx()
+    if not ev:
         return err("not_found", "Ev konumu tanımlı değil")
-    loc = _latest(pid, now)
+    pts = _gun_konumlari(None, now)
+    loc = pts[-1] if pts else _son(now)
     if not loc:
         return err("insufficient_data", "Konum verisi yok")
-    r = h["safe_radius_m"]
-    d = _haversine_m(loc["lat"], loc["lon"], h["home_lat"], h["home_lon"])
-    if d <= r:
-        return ok(guvenli_bolgede=True, evden_uzaklik_m=round(d), yaricap_m=r)
-    track = db.query("SELECT ts, lat, lon FROM locations WHERE patient_id=? AND ts<=? ORDER BY ts DESC LIMIT 500",
-                     (pid, now.isoformat(timespec="seconds")))
-    since = track[0]["ts"]
-    for t in track:
-        if _haversine_m(t["lat"], t["lon"], h["home_lat"], h["home_lon"]) <= r:
+    d = _haversine_m(loc["enlem"], loc["boylam"], ev["enlem"], ev["boylam"])
+    b = _icinde(bl, loc)
+    if b:
+        return ok(guvenli_bolgede=True, evden_uzaklik_m=round(d), yaricap_m=b["yaricap_m"], bolge=b["ad"])
+    yakin, kenar = en_yakin_bolge(bl, loc["enlem"], loc["boylam"], loc["zaman"][11:16])
+    since = loc["zaman"]
+    for k in reversed(pts):
+        if _icinde(bl, k):
             break
-        since = t["ts"]
+        since = k["zaman"]
     mins = int((now - datetime.fromisoformat(since)).total_seconds() // 60)
-    return ok(guvenli_bolgede=False, evden_uzaklik_m=round(d), yaricap_m=r, disarida_m=round(d - r),
-              disarida_dakika=mins, disari_cikis_ts=since)
+    return ok(guvenli_bolgede=False, evden_uzaklik_m=round(d), yaricap_m=yakin["yaricap_m"] if yakin else None,
+              disarida_m=round(kenar), disarida_dakika=mins, disari_cikis_ts=since,
+              en_yakin_bolge=yakin["ad"] if yakin else None)
 
 
 @srv.tool()
 def get_route_home() -> dict:
     """Eve dönüş için kısa, sakin, adım adım tarif (pusula yönü + mesafe). 1 km'den uzaksa aileyi aramayı önerir."""
-    pid, h, now = _ctx()
-    if not h:
+    ev, bl, now = _ctx()
+    if not ev:
         return err("not_found", "Ev konumu tanımlı değil")
-    loc = _latest(pid, now)
+    loc = _son(now)
     if not loc:
         return err("insufficient_data", "Konum verisi yok")
-    d = _haversine_m(loc["lat"], loc["lon"], h["home_lat"], h["home_lon"])
-    yon = _yon(_bearing(loc["lat"], loc["lon"], h["home_lat"], h["home_lon"]))
-    sokak = _street(h["home_address"])
-    adres = h["home_address"]
+    d = _haversine_m(loc["enlem"], loc["boylam"], ev["enlem"], ev["boylam"])
+    yon = _yon(_bearing(loc["enlem"], loc["boylam"], ev["enlem"], ev["boylam"]))
+    sokak = _street(ev["adres"])
+    adres = ev["adres"]
     if d < 30:
         adimlar = ["Evin hemen yanındasın.", "Kapıya doğru yürüyebilirsin."]
     else:
@@ -134,21 +135,19 @@ def get_route_home() -> dict:
 @srv.tool()
 def get_location_events(date: str | None = None) -> dict:
     """Gün içinde güvenli bölgeden çıkış ve dönüş olayları."""
-    pid, h, now = _ctx()
-    if not h:
+    ev, bl, now = _ctx()
+    if not ev:
         return err("not_found", "Ev konumu tanımlı değil")
-    d = date or session.today()
-    rows = db.query("SELECT ts, lat, lon FROM locations WHERE patient_id=? AND ts>=? AND ts<? AND ts<=? ORDER BY ts",
-                    (pid, d, d + "~", now.isoformat(timespec="seconds")))
-    r = h["safe_radius_m"]
+    d = (date or session.today())[:10]
+    rows = _gun_konumlari(d, now)
     events, inside = [], True
     for t in rows:
-        dist = _haversine_m(t["lat"], t["lon"], h["home_lat"], h["home_lon"])
-        now_in = dist <= r
+        now_in = _icinde(bl, t) is not None
+        dist = round(_haversine_m(t["enlem"], t["boylam"], ev["enlem"], ev["boylam"]))
         if inside and not now_in:
-            events.append({"tur": "cikis", "ts": t["ts"], "evden_uzaklik_m": round(dist)})
+            events.append({"tur": "cikis", "ts": t["zaman"], "evden_uzaklik_m": dist})
         elif not inside and now_in:
-            events.append({"tur": "donus", "ts": t["ts"], "evden_uzaklik_m": round(dist)})
+            events.append({"tur": "donus", "ts": t["zaman"], "evden_uzaklik_m": dist})
         inside = now_in
     return ok(tarih=d, olaylar=events, su_an_disarida=not inside, konum_sayisi=len(rows))
 

@@ -1,189 +1,218 @@
-"""Demo veritabani: Ayse Teyze (p-ayse) 21 gunluk gecmis + 20 anonim arastirma hastasi.
+"""AI servisinin IC tablolari (ai semasi) icin demo verisi.
 
-    python -m myosa.data.seed          # varsayilan DB'yi bastan olusturur
-    seed(db_path=None, days=21, research_patients=20)
+    python -m myosa.data.seed                  # SQLite: init_schema + ortak demo hasta + seed_ai
+    python -m myosa.data.seed --yalnizca-ai    # yalnizca seed_ai (hasta public tablolarda zaten var)
+    seed_ai(hasta_id=HASTA_ID, days=21, research_patients=20)
+
+``seed_ai`` yalnizca ``ai`` tablolarina yazar; public tablolara (hastalar, ilac, konum...) ASLA dokunmaz.
+Public demo verisi: Supabase'de supabase/seed.sql, SQLite'ta myosa/data/ortak_demo.py.
+Idempotenttir: once bu hastanin ai satirlarini ve kohortu (``KOHORT_ONEK`` kimlik oneki) siler.
+Toplu yazim: tablo basina satirlar gruplanir (``toplu_ekle``), Supabase'de az sayida HTTP istegi gider.
 """
-import json
+import argparse
 import random
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
-from myosa.common import config, db, embedding
-from myosa.data.guidance import GUIDANCE
+from myosa.common import config, db, embedding, kaynak, session
+from myosa.data.guidance import GUIDANCE_KOLONLAR, guidance_satirlari
+from myosa.data.ortak_demo import HASTA_ID
+from myosa.data.toplu import toplu_ekle
+from myosa.mcp_servers.hafiza.kisiler import kisileri_esitle
 
-PID = "p-ayse"
-TODAY = date(2026, 12, 5)
-NOW = datetime(2026, 12, 5, 16, 45)
-HOME = (41.0505, 28.9938)
-TABLES = ["patients", "persons", "places", "memories", "recall_events", "medications", "medication_logs",
-          "routines", "observations", "vitals", "sleep_sessions", "locations", "notifications", "reminders",
-          "strategies", "strategy_outcomes", "guidance", "reports", "messages", "research_consent", "audit_log"]
+KOHORT_ONEK = "kohort-"
+RNG_TOHUM = 20261205
+
+HASTA_TABLOLARI = ["strategy_outcomes", "strategies", "sleep_sessions", "vitals", "observations", "recall_events",
+                   "reminders", "messages", "memories", "persons"]
+KOHORT_TABLOLARI = ["strategy_outcomes", "strategies", "sleep_sessions", "vitals", "observations", "recall_events",
+                    "research_consent"]
+
+KOLONLAR = {
+    "memories": ["id", "patient_id", "kind", "content", "person_id", "place_name", "occurred_at", "status", "source",
+                 "conflict_with", "created_by_agent", "conversation_id", "embedding", "created_at", "reviewed_at",
+                 "reviewed_by", "superseded_by"],
+    "recall_events": ["id", "patient_id", "ts", "topic", "outcome", "detail", "conversation_id"],
+    "observations": ["id", "patient_id", "ts", "kind", "severity", "note", "source"],
+    "vitals": ["id", "patient_id", "ts", "heart_rate", "steps"],
+    "sleep_sessions": ["id", "patient_id", "date", "minutes", "awakenings"],
+    "strategies": ["id", "patient_id", "name", "description", "tried", "succeeded"],
+    "strategy_outcomes": ["id", "patient_id", "strategy_id", "ts", "worked", "note"],
+    "cohort_patients": ["id", "pseudonym", "birth_year", "profile", "created_at"],
+    "research_consent": ["patient_id", "consent", "consented_at"],
+    "persons": ["id", "patient_id", "name", "relation", "description", "photo_ref", "status", "source", "deceased",
+                "note", "created_at"],
+}
 
 
 class _W:
-    """Toplu yazim yardimcisi."""
-    def __init__(self, conn):
-        self.conn, self.buf = conn, {}
+    """Tablo basina satir biriktirir; flush() cok satirli INSERT'lerle yazar."""
 
-    def add(self, table: str, row: dict):
-        row = dict(row)
-        if table != "research_consent":
+    def __init__(self):
+        self.buf: dict[str, list[list]] = {}
+
+    def add(self, tablo: str, **row):
+        kolonlar = KOLONLAR[tablo]
+        if "id" in kolonlar:
             row.setdefault("id", db.new_id())
-        self.buf.setdefault(table, []).append(row)
+        eksik = set(row) - set(kolonlar)
+        assert not eksik, f"{tablo}: bilinmeyen kolon {eksik}"
+        self.buf.setdefault(tablo, []).append([row.get(c) for c in kolonlar])
+        return row.get("id")
 
-    def flush(self):
-        for table, rows in self.buf.items():
-            cols = list(dict.fromkeys(c for r in rows for c in r))
-            self.conn.executemany(
-                f"INSERT INTO {table} ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
-                [[json.dumps(r.get(c), ensure_ascii=False) if isinstance(r.get(c), (dict, list)) else r.get(c) for c in cols] for r in rows])
-        self.conn.commit()
+    def flush(self) -> dict[str, int]:
+        sayi = {}
+        for tablo, rows in self.buf.items():
+            sayi[tablo] = toplu_ekle(tablo, KOLONLAR[tablo], rows)
         self.buf = {}
+        return sayi
 
 
-def _iso(d: date, minute_of_day: int) -> str:
-    return datetime(d.year, d.month, d.day, minute_of_day // 60, minute_of_day % 60).isoformat(timespec="seconds")
+def _iso(d, dakika: int) -> str:
+    return datetime(d.year, d.month, d.day, dakika // 60, dakika % 60).isoformat(timespec="seconds")
 
 
 def _emb(text: str) -> list[float]:
     return [round(x, 4) for x in embedding.embed(text)]
 
 
-def _agitation_minutes(rng: random.Random, today: bool) -> list[int]:
-    n = rng.randint(3, 5) if today else rng.randint(2, 4)
-    mins = [rng.randint(17 * 60, 21 * 60) for _ in range(n)]
-    if rng.random() < 0.2:
-        mins.append(rng.randint(14 * 60, 16 * 60 + 30))
-    if today:
-        mins = [m for m in mins if m <= 16 * 60 + 45] + [16 * 60 + 20, 16 * 60 + 38]   # bugun erken basladi
+def _sil(hasta_id: str) -> None:
+    for t in HASTA_TABLOLARI:
+        db.execute(f"DELETE FROM {t} WHERE patient_id=?", (hasta_id,))
+    for t in KOHORT_TABLOLARI:
+        db.execute(f"DELETE FROM {t} WHERE patient_id LIKE ?", (KOHORT_ONEK + "%",))
+    db.execute("DELETE FROM cohort_patients WHERE id LIKE ?", (KOHORT_ONEK + "%",))
+
+
+# --- hasta --------------------------------------------------------------------------------------
+
+TOPICS = ["Deniz'in ziyareti", "ilaç saati", "öğle yemeği", "Ahmet'in telefonu", "komşu Hatice", "bugün günlerden ne",
+          "Zeynep'in pazar ziyareti", "çay saati", "kapıdaki zil"]
+TEKRAR_KONULARI = TOPICS + ["Mehmet Bey'in nerede olduğu"]
+
+ONAYLI_ANILAR = [   # (kisi, tur, icerik, yer)
+    ("Ahmet", "fact", "Ahmet her akşam telefonla arar ve nasıl olduğunu sorar.", None),
+    ("Ahmet", "event", "Ahmet küçükken Yıldız Parkı'nda bisiklet sürmeyi çok severdi.", "Yıldız Parkı"),
+    ("Zeynep", "fact", "Zeynep pazar günleri ziyarete gelir.", None),
+    ("Zeynep", "event", "Zeynep ile pazar günleri birlikte çay içilir, Zeynep kek getirir.", None),
+    ("Deniz", "fact", "Deniz 8 yaşında ve ilkokula gidiyor.", None),
+    ("Deniz", "event", "Deniz ile Yıldız Parkı'nda uçurtma uçurdular.", "Yıldız Parkı"),
+    ("Mehmet", "event", "Mehmet Bey ile Beşiktaş çarşısında alışveriş yapmayı severlerdi.", "Beşiktaş çarşısı"),
+    ("Mehmet", "event", "Mehmet Bey ile Yıldız Parkı'nda akşam yürüyüşleri yaparlardı.", "Yıldız Parkı"),
+    (None, "fact", "Ayşe Hanım yıllarca terzilik yaptı; dikiş makinesi hâlâ evde duruyor.", None),
+    (None, "fact", "Salı ve cumartesi sabahları Beşiktaş çarşısına alışverişe gider.", "Beşiktaş çarşısı"),
+    (None, "preference", "Öğleden sonra Yıldız Parkı'nda kısa bir yürüyüş yapmayı sever.", "Yıldız Parkı"),
+    (None, "preference", "Zeki Müren şarkılarını dinlemeyi çok sever.", None),
+]
+BEKLEYEN_ANILAR = [  # (kisi, tur, icerik, yer)
+    ("Ahmet", "event", "Ahmet bu pazar Deniz'i de getireceğini söyledi.", None),
+    ("Deniz", "event", "Deniz bana okuldan bir resim getirdi.", None),
+    ("Hatice", "event", "Komşum Hatice bugün çay içmeye geldi.", None),
+]
+
+YONTEMLER = [   # (ad, aciklama, denenen, ise_yarayan): ilk uc ad hasta profilindeki sakinlestirenlerle ayni
+    ("Zeki Müren şarkıları", "Zeki Müren şarkılarını düşük sesle açmak", 14, 12),
+    ("dikiş makinesinden söz etmek", "Terzilik yıllarını ve dikiş makinesini sormak", 9, 7),
+    ("torunu Deniz'in fotoğrafları", "Deniz'in fotoğraflarına birlikte bakmak", 8, 6),
+    ("Çay ikramı", "Sakin bir çay molası vermek", 10, 5),
+    ("Tartışmak/düzeltmek", "Yanlış söylediğini düzeltmeye çalışmak", 6, 1),
+    ("Sakin ışık ve ortam", "Akşam ışıkları yakıp gürültüyü azaltmak", 2, 1),
+    ("Düğme dizme", "Düğme ve kumaş sıralama gibi basit bir iş vermek", 0, 0),
+]
+
+
+def _huzursuzluk_dakikalari(rng: random.Random, bugun: bool, limit: int) -> list[int]:
+    n = rng.randint(3, 4) if bugun else rng.randint(2, 4)
+    saatler = rng.choices([17, 18, 19, 20], weights=[3, 4, 4, 3], k=n)
+    mins = [h * 60 + rng.randint(0, 59) for h in saatler]
+    if rng.random() < 0.15:
+        mins.append(rng.choice([15, 16]) * 60 + rng.randint(0, 59))
+    if bugun:   # bugun erken basladi
+        mins = [m for m in mins if m <= limit] + [m for m in (16 * 60 + 20, 16 * 60 + 38) if m <= limit]
     return sorted(mins)
 
 
-TOPICS = ["Elif'in ziyareti", "ilaç saati", "öğle yemeği", "Mehmet'in telefonu", "komşu Hatice", "bugün günlerden ne",
-          "Zeynep'in işi", "çay saati", "kapıdaki zil"]
+def _hasta_verisi(w: _W, rng: random.Random, hasta_id: str, simdi: datetime, days: int) -> None:
+    bugun_t = simdi.date()
+    olusturuldu = _iso(bugun_t - timedelta(days=days + 7), 10 * 60)
+    inceleme = _iso(bugun_t - timedelta(days=days + 6), 12 * 60)
 
+    # kisiler: profil kisileri esitlenmis olmali; onayi bekleyen yeni ad (Hatice) hasta kaynaklidir
+    kisiler = {p["name"]: p["id"] for p in db.query("SELECT id, name FROM persons WHERE patient_id=?", (hasta_id,))}
+    kisiler["Hatice"] = w.add("persons", patient_id=hasta_id, name="Hatice", relation=None, status="pending",
+                              source="hasta", deceased=0, created_at=_iso(bugun_t, 9 * 60))
 
-def _seed_ayse(w: _W, rng: random.Random, days: int):
-    w.add("patients", {"id": PID, "pseudonym": "A.T.", "display_name": "Ayşe Teyze", "birth_year": 1948,
-                       "profile": {"meslek": "emekli terzi", "sevdikleri": ["eski şarkılar", "dikiş", "çay", "fotoğraf albümü"]},
-                       "home_lat": HOME[0], "home_lon": HOME[1], "home_address": "Yıldız Mah. Çınar Sok. No:5, Beşiktaş",
-                       "safe_radius_m": 300, "created_at": "2026-11-10T10:00:00"})
-    w.add("research_consent", {"patient_id": PID, "consent": 1, "consented_at": "2026-11-12T10:00:00"})
-    persons = [("per-elif", "Elif", "torun", "Ayşe Teyze'nin torunu, üniversite öğrencisi. Hafta sonları gelir.",
-                ["Elif geçen pazar kek yaptı ve birlikte yediler.", "Elif üniversitede okuyor, her hafta sonu ziyarete geliyor."]),
-               ("per-mehmet", "Mehmet", "oğlu", "Oğlu. Her akşam telefonla arar.",
-                ["Mehmet her akşam 17.30 civarı telefonla arar.", "Mehmet bahçeye çiçek dikmeyi sever."]),
-               ("per-zeynep", "Zeynep", "kızı", "Kızı. Hastanede hemşire, yakında oturur.",
-                ["Zeynep hastanede hemşire olarak çalışıyor."]),
-               ("per-hatice", "Hatice", "komşu", "Alt kat komşusu. Birlikte çay içerler.",
-                ["Hatice komşu öğleden sonra bazen çay içmeye gelir."]),
-               ("per-kaya", "Dr. Kaya", "doktor", "Düzenli kontrol yapan doktor.",
-                ["Dr. Kaya ayda bir kontrole çağırır."])]
-    for pid_, name, rel, desc, mems in persons:
-        w.add("persons", {"id": pid_, "patient_id": PID, "name": name, "relation": rel, "description": desc,
-                          "status": "approved", "created_at": "2026-11-10T10:00:00"})
-        for m in mems:
-            w.add("memories", {"patient_id": PID, "kind": "event", "content": m, "person_id": pid_, "status": "approved",
-                               "source": "family", "embedding": _emb(m), "created_at": "2026-11-11T10:00:00",
-                               "reviewed_at": "2026-11-11T12:00:00", "reviewed_by": "family"})
-    for name, desc in [("Ev", "Yıldız Mah. Çınar Sok. No:5"), ("Çınar Sokak parkı", "Evin yakınında, sabah yürüyüş yeri"),
-                       ("Mahalle pazarı", "Cuma günleri kurulur")]:
-        w.add("places", {"patient_id": PID, "name": name, "description": desc, "created_at": "2026-11-10T10:00:00"})
+    zeynep_pazar = None
+    for kisi, tur, icerik, yer in ONAYLI_ANILAR:
+        mid = w.add("memories", patient_id=hasta_id, kind=tur, content=icerik, person_id=kisiler.get(kisi),
+                    place_name=yer, status="approved", source="family", embedding=_emb(icerik),
+                    created_at=olusturuldu, reviewed_at=inceleme, reviewed_by="aile")
+        if icerik.startswith("Zeynep pazar günleri"):
+            zeynep_pazar = mid
+    for kisi, tur, icerik, yer in BEKLEYEN_ANILAR:
+        w.add("memories", patient_id=hasta_id, kind=tur, content=icerik, person_id=kisiler.get(kisi), place_name=yer,
+              status="pending", source="patient", created_by_agent="hasta", embedding=_emb(icerik),
+              created_at=_iso(bugun_t, 11 * 60))
+    celiski = "Zeynep cumartesi günleri ziyarete gelir."
+    w.add("memories", patient_id=hasta_id, kind="fact", content=celiski, person_id=kisiler.get("Zeynep"),
+          status="conflict", source="patient", conflict_with=zeynep_pazar, created_by_agent="hasta",
+          embedding=_emb(celiski), created_at=_iso(bugun_t, 12 * 60))
 
-    meds = {"Kan basıncı ilacı": ("1 tablet", "09:00"), "Hafıza ilacı": ("1 tablet", "21:00")}
-    med_ids = {}
-    for name, (dose, t) in meds.items():
-        med_ids[name] = db.new_id()
-        w.add("medications", {"id": med_ids[name], "patient_id": PID, "name": name, "dose": dose, "times": [t],
-                              "window_minutes": 120, "active": 1})
-    for title, t, dur, flex, kind in [("Kahvaltı", "08:30", 30, 0, "meal"), ("Yürüyüş", "11:00", 30, 1, "walk"),
-                                      ("Öğle yemeği", "12:30", 45, 0, "meal"), ("Su içme", "15:00", 5, 1, "water"),
-                                      ("Telefonla arama", "17:30", 20, 1, "call"), ("Akşam yemeği", "19:00", 45, 0, "meal"),
-                                      ("Uyku", "22:30", 480, 0, "sleep")]:
-        w.add("routines", {"patient_id": PID, "title": title, "time": t, "duration_minutes": dur, "flexible": flex, "kind": kind})
-
-    dates = [TODAY - timedelta(days=i) for i in range(days, -1, -1)]   # son gun = bugun
-    wander_day = TODAY - timedelta(days=3)
-    for d in dates:
-        is_today = d == TODAY
-        limit = 16 * 60 + 45 if is_today else 24 * 60
-        agit = _agitation_minutes(rng, is_today)
+    tarihler = [bugun_t - timedelta(days=i) for i in range(days, -1, -1)]   # son gun = bugun
+    gezinme_gunu = bugun_t - timedelta(days=3)
+    for d in tarihler:
+        bugun = d == bugun_t
+        limit = simdi.hour * 60 + simdi.minute if bugun else 24 * 60
+        agit = _huzursuzluk_dakikalari(rng, bugun, limit)
         for m in agit:
-            w.add("observations", {"patient_id": PID, "ts": _iso(d, m), "kind": "agitation", "severity": rng.choice([1, 2, 2, 3]),
-                                   "note": "huzursuz, dolaşıyor", "source": rng.choice(["family", "sensor"])})
-        # tekrar eden sorular
-        reps = [rng.choice([rng.randint(10 * 60, 16 * 60), rng.randint(17 * 60, 21 * 60)]) for _ in range(rng.randint(2, 4))]
-        if is_today:
-            reps += [rng.randint(14 * 60, 16 * 60 + 40) for _ in range(5)]
-        for m in sorted(reps):
+            w.add("observations", patient_id=hasta_id, ts=_iso(d, m), kind="agitation",
+                  severity=rng.choice([1, 2, 2, 3]), note="huzursuz, dolaşıyor", source=rng.choice(["family", "sensor"]))
+        tekrar = [rng.randint(17 * 60, 20 * 60 + 59) if rng.random() < 0.65 else rng.randint(10 * 60, 15 * 60 + 59)
+                  for _ in range(rng.randint(2, 4))]
+        if bugun:
+            tekrar += [rng.randint(14 * 60, 16 * 60 + 40) for _ in range(5)]
+        for m in sorted(tekrar):
             if m > limit:
                 continue
-            w.add("observations", {"patient_id": PID, "ts": _iso(d, m), "kind": "repeat_question", "severity": 1,
-                                   "note": "aynı soruyu tekrar sordu", "source": "agent"})
-            w.add("recall_events", {"patient_id": PID, "ts": _iso(d, m), "topic": rng.choice(TOPICS),
-                                    "outcome": "repeated_question", "detail": "aynı soru tekrar edildi"})
-        w.add("observations", {"patient_id": PID, "ts": _iso(d, 10 * 60), "kind": "mood", "severity": rng.choice([0, 1]),
-                               "note": "sabah keyifli", "source": "family"})
-        for _ in range(5 if not is_today else 6):
-            m = rng.randint(9 * 60, min(limit, 21 * 60) - 1) if not is_today else rng.randint(9 * 60, 16 * 60 + 40)
-            fp = 0.4 if is_today else 0.25
-            w.add("recall_events", {"patient_id": PID, "ts": _iso(d, m), "topic": rng.choice(TOPICS),
-                                    "outcome": "forgot" if rng.random() < fp else "remembered"})
-        w.add("sleep_sessions", {"patient_id": PID, "date": d.isoformat(),
-                                 "minutes": rng.randint(325, 355) if is_today else rng.randint(380, 440),
-                                 "awakenings": rng.randint(3, 4) if is_today else rng.randint(1, 3)})
-        if d == wander_day:
-            w.add("observations", {"patient_id": PID, "ts": _iso(d, 18 * 60 + 20), "kind": "wandering", "severity": 3,
-                                   "note": "kapıdan çıkıp sokağa yürüdü", "source": "sensor"})
-        # ilaclar
-        for name, (dose, t) in meds.items():
-            sched = int(t[:2]) * 60 + int(t[3:])
-            if sched + 20 > limit and is_today:
-                continue
-            if not is_today and rng.random() < 0.06:
-                continue                                         # ara sira atlanir
-            taken = sched + (12 if is_today else rng.randint(-5, 45))
-            w.add("medication_logs", {"patient_id": PID, "medication_id": med_ids[name], "scheduled_time": t,
-                                      "date": d.isoformat(), "taken_at": _iso(d, taken), "source": "patient"})
-        # nabiz/adim: 10 dk arayla 07:00-23:00
-        for m in range(7 * 60, 23 * 60 + 1, 10):
+            w.add("observations", patient_id=hasta_id, ts=_iso(d, m), kind="repeat_question", severity=1,
+                  note="aynı soruyu tekrar sordu", source="agent")
+            w.add("recall_events", patient_id=hasta_id, ts=_iso(d, m), topic=rng.choice(TEKRAR_KONULARI),
+                  outcome="repeated_question", detail="aynı soru tekrar edildi")
+        if limit >= 10 * 60:
+            w.add("observations", patient_id=hasta_id, ts=_iso(d, 10 * 60), kind="mood", severity=rng.choice([0, 1]),
+                  note="sabah keyifli", source="family")
+        for _ in range(6 if bugun else 5):
+            ust = min(limit, 21 * 60) - 1
+            if ust <= 9 * 60:
+                break
+            m = rng.randint(9 * 60, ust if not bugun else min(ust, 16 * 60 + 40))
+            w.add("recall_events", patient_id=hasta_id, ts=_iso(d, m), topic=rng.choice(TOPICS),
+                  outcome="forgot" if rng.random() < (0.4 if bugun else 0.25) else "remembered")
+        w.add("sleep_sessions", patient_id=hasta_id, date=d.isoformat(),
+              minutes=rng.randint(325, 355) if bugun else rng.randint(380, 440),
+              awakenings=rng.randint(3, 4) if bugun else rng.randint(1, 3))
+        if d == gezinme_gunu:
+            w.add("observations", patient_id=hasta_id, ts=_iso(d, 18 * 60 + 20), kind="wandering", severity=3,
+                  note="kapıdan çıkıp sokağa yürüdü", source="sensor")
+        for m in range(7 * 60, 23 * 60 + 1, 10):   # nabiz/adim: 10 dk arayla 07:00-23:00
             if m > limit:
                 break
             hr = 70 + 4 * (1 if 9 * 60 <= m <= 18 * 60 else 0) + rng.randint(-3, 3)
             if any(-20 <= m - a <= 25 for a in agit):
                 hr += rng.randint(10, 16)
-            if is_today and m > 16 * 60 + 15:
-                hr += int((m - (16 * 60 + 15)) * 0.45)           # bugun 16:15'ten sonra yukselis
+            if bugun and m > 16 * 60 + 15:
+                hr += int((m - (16 * 60 + 15)) * 0.45)   # bugun 16:15'ten sonra yukselis
             steps = rng.randint(0, 70) if 8 * 60 <= m <= 20 * 60 else rng.randint(0, 8)
-            w.add("vitals", {"patient_id": PID, "ts": _iso(d, m), "heart_rate": hr, "steps": steps})
-        # konum: evde
-        for m in range(8 * 60, 20 * 60 + 1, 30):
-            if m > limit:
-                break
-            if d == wander_day and 18 * 60 + 15 <= m <= 19 * 60:
-                continue
-            w.add("locations", {"patient_id": PID, "ts": _iso(d, m), "lat": HOME[0] + rng.uniform(-0.0002, 0.0002),
-                                "lon": HOME[1] + rng.uniform(-0.0002, 0.0002), "label": "evde"})
-        if d == wander_day:   # guvenli bolgeden cikis (~550 m kuzey-dogu) ve donus
-            for m, f in [(18 * 60 + 15, 0.0), (18 * 60 + 25, 0.0025), (18 * 60 + 35, 0.005), (18 * 60 + 45, 0.0025), (18 * 60 + 55, 0.0)]:
-                w.add("locations", {"patient_id": PID, "ts": _iso(d, m), "lat": HOME[0] + f, "lon": HOME[1] + f * 0.7,
-                                    "label": "dışarıda" if f > 0.002 else "evde"})
-    # yontemler
-    for name, desc, tried, succ in [
-            ("Eski şarkılar", "Gençliğinde sevdiği şarkıları açmak", 14, 12),
-            ("Çay ikramı", "Sakin bir çay molası vermek", 10, 5),
-            ("Fotoğraf albümü", "Aile fotoğraflarına birlikte bakmak", 8, 4),
-            ("Tartışmak/düzeltmek", "Yanlış söylediğini düzeltmeye çalışmak", 6, 1),
-            ("Sakin ışık ve ortam", "Akşam ışıkları yakıp gürültüyü azaltmak", 2, 1),
-            ("Dikiş kutusuyla meşgul etme", "Düğme ve kumaş sıralama gibi basit işler", 0, 0)]:
-        sid = db.new_id()
-        w.add("strategies", {"id": sid, "patient_id": PID, "name": name, "description": desc, "tried": tried, "succeeded": succ})
-        for i in range(tried):
-            d = TODAY - timedelta(days=rng.randint(1, days))
-            w.add("strategy_outcomes", {"patient_id": PID, "strategy_id": sid, "ts": _iso(d, rng.randint(17 * 60, 20 * 60)),
-                                        "worked": 1 if i < succ else 0})
+            w.add("vitals", patient_id=hasta_id, ts=_iso(d, m), heart_rate=hr, steps=steps)
+
+    for ad, aciklama, denenen, basari in YONTEMLER:
+        sid = w.add("strategies", patient_id=hasta_id, name=ad, description=aciklama, tried=denenen, succeeded=basari)
+        for i in range(denenen):
+            d = bugun_t - timedelta(days=rng.randint(1, days))
+            w.add("strategy_outcomes", patient_id=hasta_id, strategy_id=sid, ts=_iso(d, rng.randint(17 * 60, 20 * 60)),
+                  worked=1 if i < basari else 0)
 
 
-# --- arastirma hastalari ---------------------------------------------------------------------
+# --- arastirma kohortu ----------------------------------------------------------------------------
 
 PHENOTYPES = ["aksam"] * 6 + ["kaybolma"] * 7 + ["hafiza"] * 7
 BIRTHS = ([1953, 1954, 1955, 1952, 1951] + [1947, 1946, 1949, 1945, 1948] + [1942, 1943, 1941, 1944, 1940, 1942]
@@ -194,58 +223,84 @@ STRATS = {"aksam": [("Eski şarkılar", .85), ("Çay ikramı", .6), ("Sakin ış
           "hafiza": [("Fotoğraf albümü", .8), ("Not ve hatırlatıcı kartları", .7), ("Eski şarkılar", .55), ("Tartışmak/düzeltmek", .1)]}
 
 
-def _seed_research(w: _W, rng: random.Random, n: int, days: int):
+def _kohort(w: _W, rng: random.Random, n: int, days: int, bugun_t) -> None:
+    olusturuldu = _iso(bugun_t - timedelta(days=days + 7), 10 * 60)
+    riza = _iso(bugun_t - timedelta(days=days + 5), 10 * 60)
     for i in range(n):
         ph = PHENOTYPES[i % len(PHENOTYPES)]
-        pid = f"r-{i + 1:03d}"
-        w.add("patients", {"id": pid, "pseudonym": f"R{i + 1:03d}", "display_name": f"Anonim {i + 1}",
-                           "birth_year": BIRTHS[i % len(BIRTHS)], "home_lat": 41.0 + rng.random() * .1,
-                           "home_lon": 28.9 + rng.random() * .1, "safe_radius_m": 300, "created_at": "2026-11-10T10:00:00"})
-        w.add("research_consent", {"patient_id": pid, "consent": 1, "consented_at": "2026-11-12T10:00:00"})
-        for d in (TODAY - timedelta(days=k) for k in range(1, days + 1)):
+        pid = f"{KOHORT_ONEK}{i + 1:03d}"
+        w.add("cohort_patients", id=pid, pseudonym=f"R{i + 1:03d}", birth_year=BIRTHS[i % len(BIRTHS)],
+              profile={"evre": rng.choice(["hafif", "orta"])}, created_at=olusturuldu)
+        w.add("research_consent", patient_id=pid, consent=1, consented_at=riza)
+        for d in (bugun_t - timedelta(days=k) for k in range(1, days + 1)):
             if ph == "aksam":
                 for _ in range(rng.randint(2, 4)):
                     m = rng.randint(17 * 60, 21 * 60) if rng.random() < .92 else rng.randint(9 * 60, 15 * 60)
-                    w.add("observations", {"patient_id": pid, "ts": _iso(d, m), "kind": "agitation", "severity": rng.randint(1, 3), "source": "family"})
+                    w.add("observations", patient_id=pid, ts=_iso(d, m), kind="agitation", severity=rng.randint(1, 3), source="family")
             elif rng.random() < (.35 if ph == "kaybolma" else .3):
-                w.add("observations", {"patient_id": pid, "ts": _iso(d, rng.randint(8 * 60, 22 * 60)), "kind": "agitation", "severity": rng.randint(1, 2), "source": "family"})
+                w.add("observations", patient_id=pid, ts=_iso(d, rng.randint(8 * 60, 22 * 60)), kind="agitation",
+                      severity=rng.randint(1, 2), source="family")
             if ph == "kaybolma" and rng.random() < .22:
-                w.add("observations", {"patient_id": pid, "ts": _iso(d, rng.randint(10 * 60, 19 * 60)), "kind": "wandering", "severity": 3, "source": "sensor"})
+                w.add("observations", patient_id=pid, ts=_iso(d, rng.randint(10 * 60, 19 * 60)), kind="wandering",
+                      severity=3, source="sensor")
             fp = .65 if ph == "hafiza" else .15
             for _ in range(4):
-                w.add("recall_events", {"patient_id": pid, "ts": _iso(d, rng.randint(9 * 60, 20 * 60)), "topic": rng.choice(TOPICS),
-                                        "outcome": "forgot" if rng.random() < fp else "remembered"})
-            mean = {"aksam": 400, "kaybolma": 320, "hafiza": 400}[ph]
-            w.add("sleep_sessions", {"patient_id": pid, "date": d.isoformat(), "minutes": mean + rng.randint(-30, 30),
-                                     "awakenings": rng.randint(1, 4)})
-        for name, p in STRATS[ph]:
-            tried = rng.randint(6, 12)
-            succ = sum(rng.random() < p for _ in range(tried))
-            w.add("strategies", {"patient_id": pid, "name": name, "tried": tried, "succeeded": succ})
+                w.add("recall_events", patient_id=pid, ts=_iso(d, rng.randint(9 * 60, 20 * 60)), topic=rng.choice(TOPICS),
+                      outcome="forgot" if rng.random() < fp else "remembered")
+            ortalama = {"aksam": 400, "kaybolma": 320, "hafiza": 400}[ph]
+            w.add("sleep_sessions", patient_id=pid, date=d.isoformat(), minutes=ortalama + rng.randint(-30, 30),
+                  awakenings=rng.randint(1, 4))
+        for ad, p in STRATS[ph]:
+            denenen = rng.randint(6, 12)
+            basari = sum(rng.random() < p for _ in range(denenen))
+            w.add("strategies", patient_id=pid, name=ad, tried=denenen, succeeded=basari)
 
 
-def seed(db_path: str | None = None, days: int = 21, research_patients: int = 20) -> dict:
-    """Demo verisini yazar (tablolar once bosaltilir). Ozet sayilari dondurur."""
-    path = db_path or config.db_path()
-    conn = db.connect(path)
-    db.init_schema(conn)
-    for t in TABLES:
-        conn.execute(f"DELETE FROM {t}")
-    conn.commit()
-    rng = random.Random(20261205)
-    w = _W(conn)
-    _seed_ayse(w, rng, days)
-    _seed_research(w, rng, research_patients, days)
-    for g in GUIDANCE:
-        w.add("guidance", {**g, "embedding": _emb(g["title"] + " " + g["content"] + " " + g["tags"])})
-    w.flush()
-    counts = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in TABLES}
-    conn.close()
-    db.reset_connection()
-    return counts
+# --- giris noktasi -----------------------------------------------------------------------------
+
+def seed_ai(hasta_id: str = HASTA_ID, days: int = 21, research_patients: int = 20) -> dict:
+    """Yalnizca ``ai`` tablolarini doldurur (hasta + arastirma kohortu + rehber metinleri).
+
+    Hasta public.hastalar'da (Supabase) ya da ortak aynada (SQLite, ortak_demo.demo_ekle) onceden var olmali.
+    Doner {tablo: yazilan satir sayisi}.
+    """
+    simdi = session.now()
+    with session.oturum(hasta_id, "sistem", now=simdi):
+        if kaynak.hasta() is None:
+            raise RuntimeError(f"Hasta bulunamadi ({hasta_id}): once public demo verisi gerekir "
+                               "(Supabase: supabase/seed.sql, SQLite: ortak_demo.demo_ekle)")
+        _sil(hasta_id)
+        kisileri_esitle()
+        rng = random.Random(RNG_TOHUM)
+        w = _W()
+        _hasta_verisi(w, rng, hasta_id, simdi, days)
+        _kohort(w, rng, research_patients, days, simdi.date())
+        sayi = w.flush()
+    db.execute("DELETE FROM guidance")
+    sayi["guidance"] = toplu_ekle("guidance", GUIDANCE_KOLONLAR, guidance_satirlari())
+    sayi["persons"] = int(db.one("SELECT COUNT(*) AS n FROM persons WHERE patient_id=?", (hasta_id,))["n"])
+    return sayi
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Myosa AI demo verisi")
+    ap.add_argument("--yalnizca-ai", action="store_true", help="yalnizca ai tablolarini doldur (public demo hastayi kurma)")
+    ap.add_argument("--gun", type=int, default=21)
+    ap.add_argument("--kohort", type=int, default=20)
+    a = ap.parse_args(argv)
+    if config.backend() == "supabase":
+        print("Supabase backend: yalnızca ai tabloları doldurulur (public demo verisi supabase/seed.sql'den gelir).")
+        sayi = seed_ai(HASTA_ID, a.gun, a.kohort)
+    else:
+        from myosa.data import ortak_demo
+        if not a.yalnizca_ai:
+            db.init_schema()
+            ortak_demo.demo_ekle(HASTA_ID)
+            print(f"SQLite: ortak tablolar ve demo hasta hazır ({config.db_path()}).")
+        sayi = seed_ai(HASTA_ID, a.gun, a.kohort)
+    print("ai tabloları dolduruldu:", {k: v for k, v in sayi.items() if v})
+    return 0
 
 
 if __name__ == "__main__":
-    c = seed()
-    print(f"Demo veritabanı hazır: {config.db_path()}")
-    print({k: v for k, v in c.items() if v})
+    raise SystemExit(main())

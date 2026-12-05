@@ -1,119 +1,133 @@
-"""Myosa AI servisi (frontend'in cagirdigi katman; backend DEGIL).
+"""Myosa AI servisi (FastAPI). Sozlesme: docs/api.md.
 
-NOT: patient_id simdilik istek govdesinde / sorguda gelir. Backend kimlik dogrulamasi
-eklenince patient_id oturumdan (JWT) alinacak; model hicbir zaman patient_id gormez.
+Uclar: ``POST /chat`` (JWT ile), ``POST /events`` (paylasilan gizli anahtar ile), ``GET /health``.
+Eski gelistirme uclari (patient_id alir, kimlik dogrulamaz) yalnizca ``MYOSA_DEV_ENDPOINTS=1`` iken acilir.
 Calistirma:  uvicorn myosa.service.app:app --port 8000
 """
+import asyncio
 import contextlib
+import hmac
+import logging
+import os
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Request
+from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from myosa.ajanlar import mcp_pool, orchestrator
-from myosa.common import db
-from myosa.service import scheduler
+from myosa.common import config, db, kaynak, supabase
+from myosa.service import olaylar, scheduler
+
+log = logging.getLogger("myosa.servis")
 
 
+# ------------------------------------------------------------------ modeller
+class ChatIstek(BaseModel):
+    rol: Literal["hasta", "refakatci"]
+    metin: str
+    istemci_zamani: str | None = None
+    konusma_id: str | None = None
+
+
+class OlayIstek(BaseModel):
+    tip: str
+    hasta_id: str
+    zaman: str | None = None
+    veri: dict = {}
+
+
+# ------------------------------------------------------------------ kimlik
+def _bearer(authorization: str | None) -> str | None:
+    if not authorization:
+        return None
+    parca = authorization.split(None, 1)
+    if len(parca) == 2 and parca[0].lower() == "bearer" and parca[1].strip():
+        return parca[1].strip()
+    return None
+
+
+async def kimlik_dogrula(authorization: str | None, rol: str) -> tuple[str, str]:
+    """(hasta_id, jwt). 401: JWT yok/gecersiz; 403: bagli hasta yok; 502: Supabase hatasi."""
+    jwt = _bearer(authorization)
+    if not jwt:
+        raise HTTPException(401, "JWT gerekli")
+    try:
+        user_id = await asyncio.to_thread(supabase.kullanici_id, jwt)
+        if not user_id:
+            raise HTTPException(401, "JWT geçersiz")
+        hasta_id = await asyncio.to_thread(kaynak.hasta_bul, user_id, rol)
+    except (supabase.SupabaseHatasi, db.DbHatasi) as e:
+        log.error("kimlik dogrulama: %s", e)
+        raise HTTPException(502, "Supabase'e ulaşılamadı") from e
+    if not hasta_id:
+        raise HTTPException(403, "Bu kullanıcıya bağlı hasta yok")
+    return hasta_id, jwt
+
+
+def secret_dogru(gelen: str | None) -> bool:
+    """Paylasilan gizli anahtar. Ayarli degilse yalniz SQLite + MYOSA_DEV_AUTH=1 ile gecilir."""
+    beklenen = config.shared_secret()
+    if not beklenen:
+        return config.backend() == "sqlite" and config.get("MYOSA_DEV_AUTH") == "1"
+    return hmac.compare_digest((gelen or "").encode(), beklenen.encode())
+
+
+# ------------------------------------------------------------------ uygulama
 @contextlib.asynccontextmanager
 async def lifespan(app: FastAPI):
-    db.init_schema()
+    if config.backend() == "sqlite":
+        db.init_schema()
     tasks = scheduler.start() if scheduler.enabled() else []
     yield
     for t in tasks:
         t.cancel()
 
 
-app = FastAPI(title="Myosa AI servisi", lifespan=lifespan)
+def uygulama_olustur() -> FastAPI:
+    app = FastAPI(title="Myosa AI servisi", lifespan=lifespan)
+
+    @app.exception_handler(StarletteHTTPException)
+    async def _http_hata(_: Request, e: StarletteHTTPException):
+        return JSONResponse({"hata": e.detail, "detail": e.detail}, status_code=e.status_code)
+
+    @app.exception_handler(supabase.SupabaseHatasi)
+    @app.exception_handler(db.DbHatasi)
+    async def _veri_hatasi(_: Request, e: Exception):
+        log.error("veri katmani hatasi: %s", e)
+        return JSONResponse({"hata": "Supabase hatası"}, status_code=502)
+
+    @app.get("/", include_in_schema=False)
+    def _root():
+        return RedirectResponse("/docs")
+
+    @app.get("/health")
+    async def health():
+        return {"ok": True, "arac_modu": config.arac_modu(),
+                "sunucular": [n for n in mcp_pool.SERVER_NAMES if mcp_pool.server_available(n)]}
+
+    @app.post("/chat")
+    async def chat(b: ChatIstek, authorization: str | None = Header(None)):
+        hasta_id, jwt = await kimlik_dogrula(authorization, b.rol)
+        return await orchestrator.sohbet(b.rol, hasta_id, b.metin, b.konusma_id, b.istemci_zamani, jwt)
+
+    @app.post("/events", status_code=202)
+    async def events(request: Request, tasks: BackgroundTasks, x_myosa_secret: str | None = Header(None)):
+        # Gövde doğrulamasından önce: anahtarı olmayan istek gövdenin şeklini öğrenmesin (422 yerine 401).
+        if not secret_dogru(x_myosa_secret):
+            raise HTTPException(401, "Geçersiz gizli anahtar")
+        try:
+            b = OlayIstek.model_validate(await request.json())
+        except Exception as e:
+            raise HTTPException(422, f"Geçersiz olay gövdesi: {e}")
+        tasks.add_task(olaylar.isle, b.tip, b.hasta_id, b.zaman, b.veri)
+        return {"durum": "kabul_edildi"}
+
+    if os.environ.get("MYOSA_DEV_ENDPOINTS") == "1":
+        from myosa.service import dev_uclari
+        dev_uclari.ekle(app)
+    return app
 
 
-@app.get("/", include_in_schema=False)
-def _root():
-    from fastapi.responses import RedirectResponse
-    return RedirectResponse("/docs")
-
-
-class PatientChat(BaseModel):
-    patient_id: str
-    text: str
-    conversation_id: str | None = None
-
-
-class SensorEvent(BaseModel):
-    patient_id: str
-    event: dict
-
-
-class PatientOnly(BaseModel):
-    patient_id: str
-
-
-class Review(BaseModel):
-    patient_id: str
-    decision: Literal["approve", "reject"]
-    note: str | None = None
-
-
-def _require_patient(patient_id: str) -> None:
-    if not db.one("SELECT 1 AS x FROM patients WHERE id=?", (patient_id,)):
-        raise HTTPException(404, f"hasta bulunamadı: {patient_id}")
-
-
-@app.get("/health")
-async def health():
-    return {"ok": True, "sunucular": [n for n in mcp_pool.SERVER_NAMES if mcp_pool.server_exists(n)]}
-
-
-@app.post("/chat/patient")
-async def chat_patient(b: PatientChat):
-    _require_patient(b.patient_id)
-    return await orchestrator.handle_patient_message(b.patient_id, b.text, b.conversation_id)
-
-
-@app.post("/chat/caregiver")
-async def chat_caregiver(b: PatientChat):
-    _require_patient(b.patient_id)
-    return await orchestrator.handle_caregiver_message(b.patient_id, b.text, b.conversation_id)
-
-
-@app.post("/events/sensor")
-async def events_sensor(b: SensorEvent):
-    _require_patient(b.patient_id)
-    return await orchestrator.handle_sensor_event(b.patient_id, b.event)
-
-
-@app.post("/surveillance/run")
-async def surveillance_run(b: PatientOnly):
-    _require_patient(b.patient_id)
-    return await orchestrator.run_surveillance(b.patient_id)
-
-
-@app.post("/reports/daily")
-async def reports_daily(b: PatientOnly):
-    _require_patient(b.patient_id)
-    return await orchestrator.run_evening_report(b.patient_id)
-
-
-@app.get("/review-queue")
-async def review_queue(patient_id: str):
-    _require_patient(patient_id)
-    return await mcp_pool.call_tool("aile", patient_id, "hafiza", "list_pending")
-
-
-@app.post("/review-queue/{memory_id}")
-async def review(memory_id: str, b: Review):
-    _require_patient(b.patient_id)
-    r = await mcp_pool.call_tool("aile", b.patient_id, "hafiza", "review_memory",
-                                 {"memory_id": memory_id, "decision": b.decision, "note": b.note})
-    if isinstance(r, dict) and r.get("ok") is False and r.get("error") == "not_found":
-        raise HTTPException(404, r.get("message", "bulunamadı"))
-    return r
-
-
-@app.get("/notifications")
-async def notifications(patient_id: str, audience: str | None = None, limit: int = 50):
-    _require_patient(patient_id)
-    sql, params = "SELECT * FROM notifications WHERE patient_id=?", [patient_id]
-    if audience:
-        sql, params = sql + " AND audience=?", params + [audience]
-    return {"bildirimler": db.query(sql + " ORDER BY rowid DESC LIMIT ?", params + [limit])}
+app = uygulama_olustur()

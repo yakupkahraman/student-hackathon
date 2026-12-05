@@ -1,11 +1,11 @@
 """arastirma: riza veren TUM hastalar uzerinde anonim kohort analizi (k-anonimlik, k>=5).
 
-Bu sunucu hasta oturumuna bagli degildir; yalniz research_consent.consent=1 olanlari okur.
+Bu sunucu hasta oturumuna bagli degildir; yalniz ai.cohort_patients + research_consent.consent=1 olanlari okur
+(sentetik kohort; gercek hastalar public.hastalar'da durur ve bu sunucudan okunmaz).
 Kimlik/ad donmez, kohort kimlikleri rastgele, yas 5'lik aralik, 5'ten kucuk gruplar gizlenir.
 """
 import math
 import random
-from datetime import datetime
 
 from myosa.common import db, session
 from myosa.common.errors import err, ok
@@ -25,43 +25,43 @@ def _band(age: int | None) -> str | None:
     return f"{lo}-{lo + 4}"
 
 
-def _haversine(lat1, lon1, lat2, lon2) -> float:
-    p1, p2 = math.radians(lat1), math.radians(lat2)
-    a = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
-    return 6371000 * 2 * math.asin(math.sqrt(a))
-
-
-def _exits(p: dict) -> int:
-    """Konum kayitlarinda guvenli bolgeden disari cikis sayisi."""
-    if p["home_lat"] is None:
-        return 0
-    n, outside = 0, False
-    for r in db.query("SELECT lat, lon FROM locations WHERE patient_id=? ORDER BY ts", (p["id"],)):
-        out = _haversine(p["home_lat"], p["home_lon"], r["lat"], r["lon"]) > (p["safe_radius_m"] or 300)
-        if out and not outside:
-            n += 1
-        outside = out
-    return n
-
-
 def _patients() -> list[dict]:
-    """Riza vermis hastalarin ozellikleri (ic kullanim; kimlik iceride tutulur, disari verilmez)."""
+    """Riza vermis kohort hastalarinin ozellikleri (ic kullanim; kimlik iceride tutulur, disari verilmez).
+
+    Kaynak: ai.cohort_patients + ai.research_consent (consent=1). Tablo basina tek sorgu.
+    """
     year = session.now().year
+    pats = db.query("SELECT p.id AS id, p.birth_year AS birth_year FROM cohort_patients p "
+                    "JOIN research_consent c ON c.patient_id = p.id WHERE c.consent=1 ORDER BY p.id")
+    if not pats:
+        return []
+    ids = {p["id"] for p in pats}
+    hepsi = "FROM {t} x JOIN cohort_patients p ON p.id = x.patient_id JOIN research_consent c ON c.patient_id = p.id WHERE c.consent=1"
+    agit: dict[str, list[int]] = {}
+    for r in db.query("SELECT x.patient_id AS pid, x.ts AS ts " + hepsi.format(t="observations") + " AND x.kind='agitation'"):
+        agit.setdefault(r["pid"], []).append(int(r["ts"][11:13]))
+    wand = {r["pid"]: int(r["n"]) for r in db.query(
+        "SELECT x.patient_id AS pid, COUNT(*) AS n " + hepsi.format(t="observations") + " AND x.kind='wandering' GROUP BY x.patient_id")}
+    rec = {r["pid"]: (int(r["n"]), int(r["f"] or 0)) for r in db.query(
+        "SELECT x.patient_id AS pid, COUNT(*) AS n, SUM(CASE WHEN x.outcome IN ('forgot','confused') THEN 1 ELSE 0 END) AS f "
+        + hepsi.format(t="recall_events") + " GROUP BY x.patient_id")}
+    sl = {r["pid"]: float(r["m"]) for r in db.query(
+        "SELECT x.patient_id AS pid, AVG(x.minutes) AS m " + hepsi.format(t="sleep_sessions")
+        + " AND x.minutes IS NOT NULL GROUP BY x.patient_id")}
     out = []
-    pats = db.query("SELECT p.* FROM patients p JOIN research_consent c ON c.patient_id=p.id WHERE c.consent=1 ORDER BY p.id")
     for p in pats:
-        agit = db.query("SELECT ts FROM observations WHERE patient_id=? AND kind='agitation'", (p["id"],))
-        evening = sum(1 for a in agit if 16 <= datetime.fromisoformat(a["ts"]).hour < 21)
-        wand = db.one("SELECT COUNT(*) AS n FROM observations WHERE patient_id=? AND kind='wandering'", (p["id"],))["n"]
-        rec = db.one("SELECT COUNT(*) AS n, SUM(CASE WHEN outcome IN ('forgot','confused') THEN 1 ELSE 0 END) AS f "
-                     "FROM recall_events WHERE patient_id=?", (p["id"],))
-        sl = db.one("SELECT AVG(minutes) AS m FROM sleep_sessions WHERE patient_id=?", (p["id"],))["m"]
+        pid = p["id"]
+        if pid not in ids:
+            continue
+        saatler = agit.get(pid, [])
+        evening = sum(1 for h in saatler if 16 <= h < 21)
+        n, f = rec.get(pid, (0, 0))
         out.append({
-            "_id": p["id"], "yas": year - p["birth_year"] if p["birth_year"] else None,
-            "f": [evening / len(agit) if agit else 0.0,
-                  float(max(wand, _exits(p))),                     # gozlem ve konum cikislarindan buyugu (cift sayim yok)
-                  (rec["f"] or 0) / rec["n"] if rec["n"] else 0.0,
-                  float(sl) if sl is not None else 0.0],
+            "_id": pid, "yas": year - p["birth_year"] if p["birth_year"] else None,
+            "f": [evening / len(saatler) if saatler else 0.0,
+                  float(wand.get(pid, 0)),                         # kaybolma/dolasma gozlemi sayisi
+                  f / n if n else 0.0,
+                  sl.get(pid, 0.0)],
         })
     return out
 
@@ -170,6 +170,10 @@ def get_cohort_insights(k: int = 3) -> dict:
     if len(_patients()) < K_MIN * 2:
         return err("insufficient_data", "Yeterli hasta yok")
     pats, assign, names = _cluster(k)
+    strat: dict[str, list[dict]] = {}
+    for r in db.query("SELECT s.patient_id AS pid, s.name AS name, s.tried AS tried, s.succeeded AS succeeded "
+                      "FROM strategies s JOIN research_consent c ON c.patient_id = s.patient_id WHERE c.consent=1"):
+        strat.setdefault(r["pid"], []).append(r)
     gruplar, hidden = [], 0
     for j in range(k):
         mem = [pats[i] for i in range(len(pats)) if assign[i] == j]
@@ -178,10 +182,10 @@ def get_cohort_insights(k: int = 3) -> dict:
             continue
         agg: dict[str, list[int]] = {}
         for p in mem:
-            for s in db.query("SELECT name, tried, succeeded FROM strategies WHERE patient_id=?", (p["_id"],)):
+            for s in strat.get(p["_id"], []):
                 a = agg.setdefault(s["name"], [0, 0])
-                a[0] += s["tried"]
-                a[1] += s["succeeded"]
+                a[0] += s["tried"] or 0
+                a[1] += s["succeeded"] or 0
         rank = sorted(((n, (s + 1) / (t + 2), t) for n, (t, s) in agg.items() if t >= K_MIN), key=lambda x: (-x[1], x[0]))
         gruplar.append({"grup": names[j], "uye_sayisi": len(mem), "ortalamalar": _means(mem),
                         "en_basarili_yontemler": [{"yontem": n, "basari_orani": round(r, 3), "denenen": t} for n, r, t in rank[:3]]})

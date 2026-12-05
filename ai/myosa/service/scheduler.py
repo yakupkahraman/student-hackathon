@@ -1,47 +1,45 @@
-"""Opsiyonel zamanlayici: her 15 dk gozetim, 20:30'da aksam raporu. REFAKAT_SCHEDULER=1 ile acilir."""
+"""Yerel zamanlayici (yalnizca SQLite/gelistirme): REFAKAT_SCHEDULER=1. Supabase'de olaylar pg_cron'dan gelir,
+bu yuzden orada calismaz. Her 15 dk sinyal_tarama, 30 dk'da sohbet daveti, 20:30'da aksam raporu."""
 import asyncio
 import logging
 import os
 
-from myosa.ajanlar import orchestrator
-from myosa.common import db, session
+from myosa.common import config, db, session
+from myosa.service import olaylar
 
 log = logging.getLogger("myosa.zamanlayici")
-SURVEILLANCE_EVERY_S = 15 * 60
-REPORT_AT = "20:30"
+TARAMA_ARALIGI_S = 15 * 60
+DAVET_ARALIGI_S = 30 * 60
+RAPOR_SAATI = "20:30"
 
 
 def enabled() -> bool:
-    return os.environ.get("REFAKAT_SCHEDULER") == "1"
+    return os.environ.get("REFAKAT_SCHEDULER") == "1" and config.backend() == "sqlite"
 
 
 def patient_ids() -> list[str]:
-    return [r["id"] for r in db.query("SELECT id FROM patients")]
+    return [str(r["id"]) for r in db.query("SELECT id FROM hastalar")]
 
 
-async def _surveillance_loop():
+async def _dongu(is_: str, aralik: int):
     while True:
-        for pid in patient_ids():
-            try:
-                await orchestrator.run_surveillance(pid)
-            except Exception:
-                log.exception("gozetim hatasi")
-        await asyncio.sleep(SURVEILLANCE_EVERY_S)
+        for hid in patient_ids():
+            await olaylar.isle("zamanlayici", hid, session.now_iso(), {"is": is_})
+        await asyncio.sleep(aralik)
 
 
-async def _report_loop():
-    last_day = None
+async def _rapor_dongusu():
+    son_gun = None
     while True:
-        now = session.now()
-        if now.strftime("%H:%M") >= REPORT_AT and last_day != now.date():
-            last_day = now.date()
-            for pid in patient_ids():
-                try:
-                    await orchestrator.run_evening_report(pid)
-                except Exception:
-                    log.exception("rapor hatasi")
+        simdi = session.now()
+        if simdi.strftime("%H:%M") >= RAPOR_SAATI and son_gun != simdi.date():
+            son_gun = simdi.date()
+            for hid in patient_ids():
+                await olaylar.isle("zamanlayici", hid, simdi.isoformat(timespec="seconds"), {"is": "aksam_raporu"})
         await asyncio.sleep(60)
 
 
 def start() -> list[asyncio.Task]:
-    return [asyncio.create_task(_surveillance_loop()), asyncio.create_task(_report_loop())]
+    return [asyncio.create_task(_dongu("sinyal_tarama", TARAMA_ARALIGI_S)),
+            asyncio.create_task(_dongu("sohbet_daveti_planla", DAVET_ARALIGI_S)),
+            asyncio.create_task(_rapor_dongusu())]

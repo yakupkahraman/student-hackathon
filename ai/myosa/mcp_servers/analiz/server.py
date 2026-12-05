@@ -27,7 +27,7 @@ def get_hourly_pattern(days: int = 21) -> dict:
 
 @srv.tool()
 def get_risk_window() -> dict:
-    """Akşam huzursuzluk (risk) penceresi: baslangic, bitis, kaynak, guven. Veri azsa 16:00-20:00."""
+    """Akşam huzursuzluk (risk) penceresi: baslangic, bitis, kaynak, guven. Veri azsa (7 günden az) hasta kaydındaki gün batımı penceresi, varsayılan 16:00-20:00."""
     pid, now = _ctx()
     return ok(**metrics.risk_window(pid, now))
 

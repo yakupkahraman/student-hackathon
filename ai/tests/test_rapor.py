@@ -1,94 +1,102 @@
 import json
 
-import pytest
-
-from myosa.common import db
+from myosa.common import db, kaynak
+from myosa.data.ortak_demo import SABAH_ILAC_ID
+from myosa.mcp_servers.rapor import builder
 from myosa.mcp_servers.rapor import server as rs
+from tests.conftest import PATIENT_ID as P
 from tests.helpers import call, stdio_server
 
-P = "p-ayse"
 D = "2026-12-05"
+YASAK = ("teşhis", "tarama", "tedavi", "donepezil", " mg")
+LAT, LON = 41.0478, 29.0083
 
 
 def _fixture():
-    m1 = db.insert("medications", {"patient_id": P, "name": "Donepezil", "dose": "5 mg", "times": json.dumps(["09:00", "13:00"]),
-                                   "window_minutes": 120, "active": 1})
-    db.insert("medications", {"patient_id": P, "name": "Vitamin D", "dose": "1", "times": json.dumps(["21:00"]),
-                              "window_minutes": 120, "active": 1})
-    db.insert("medication_logs", {"patient_id": P, "medication_id": m1, "scheduled_time": "09:00", "date": D,
-                                  "taken_at": D + "T09:05:00", "source": "patient"})
-    # 13:00 dozu kacirildi, 21:00 henuz gelmedi
-    for ts, o, t in [("08:30", "remembered", "kahvaltı"), ("10:00", "forgot", "Elif'in ziyareti"),
+    kaynak.ilac_alindi(SABAH_ILAC_ID)           # 16:45 simdi; 21:00 henuz gelmedi
+    for ts, o, t in [("08:30", "remembered", "kahvaltı"), ("10:00", "forgot", "Zeynep'in ziyareti"),
                      ("11:00", "forgot", "anahtar"), ("12:00", "repeated_question", "Saat kaç"),
                      ("12:30", "repeated_question", "Saat kaç"), ("15:00", "remembered", "ilaç")]:
         db.insert("recall_events", {"patient_id": P, "ts": f"{D}T{ts}:00", "topic": t, "outcome": o})
-    for ts in ("16:10", "16:30"):
-        db.insert("observations", {"patient_id": P, "ts": f"{D}T{ts}:00", "kind": "agitation", "severity": 2,
-                                   "note": "huzursuz", "source": "family"})
-    for ts, hr, st in [("09:00", 70, 100), ("12:00", 80, 300), ("16:30", 95, 50)]:
-        db.insert("vitals", {"patient_id": P, "ts": f"{D}T{ts}:00", "heart_rate": hr, "steps": st})
-    db.insert("sleep_sessions", {"patient_id": P, "date": D, "minutes": 360, "awakenings": 3})
-    db.insert("locations", {"patient_id": P, "ts": D + "T14:00:00", "lat": 41.0505, "lon": 28.9938, "label": "evde"})
-    db.insert("locations", {"patient_id": P, "ts": D + "T14:30:00", "lat": 41.0605, "lon": 28.9938, "label": "dışarıda"})
-    db.insert("locations", {"patient_id": P, "ts": D + "T15:00:00", "lat": 41.0505, "lon": 28.9938, "label": "evde"})
-    db.insert("memories", {"patient_id": P, "kind": "event", "content": "Elif geldi", "status": "pending", "source": "patient",
-                           "created_at": D + "T12:00:00"})
-    db.insert("memories", {"patient_id": P, "kind": "fact", "content": "x", "status": "conflict", "source": "patient",
-                           "created_at": D + "T12:00:00"})
+    db.insert("observations", {"patient_id": P, "ts": f"{D}T16:10:00", "kind": "agitation", "severity": 2,
+                               "note": "huzursuz", "source": "family"})
+    kaynak.kayit_yaz("yine sordum", {"tekrar_eden_soru": True})
+    kaynak.kayit_yaz("merhaba", {})
+    for ts, dlat, dlon in [("14:00:00", 0, 0), ("14:30:00", 0.01, -0.01), ("15:00:00", 0.0002, 0)]:
+        db.insert("konumlar", {"hasta_id": P, "zaman": f"{D}T{ts}", "enlem": LAT + dlat, "boylam": LON + dlon})
+    db.insert("memories", {"patient_id": P, "kind": "event", "content": "Zeynep geldi", "status": "pending",
+                           "source": "patient", "created_at": f"{D}T12:00:00"})
+    db.insert("bildirimler", {"hasta_id": P, "seviye": "sari", "kaynak": "ai", "sinyal": "x", "baslik": "b",
+                              "metin": "m", "olusturuldu": f"{D}T13:00:00"})
 
 
-def test_daily_report_sections():
+def test_aksam_raporu_alanlari():
     _fixture()
     r = rs.create_daily_family_report()
-    assert r["ok"]
+    assert r["ok"] and r["yeni"] is True
     x = r["rapor"]
-    for k in ("ozet", "hafiza", "ruh_hali", "ilaclar", "saglik", "konum", "onay_bekleyen", "degisiklikler", "yarin_icin"):
-        assert k in x
-    assert x["hasta"] == "A.T." and "Ayşe" not in json.dumps(x, ensure_ascii=False)
-    assert {u["konu"] for u in x["hafiza"]["unutulanlar"]} == {"Elif'in ziyareti", "anahtar"}
-    assert x["hafiza"]["tekrar_eden_sorular"] == [{"konu": "Saat kaç", "sayi": 2}]
-    assert x["hafiza"]["hatirlama_orani"] == 0.5
-    assert x["ruh_hali"]["huzursuzluk_sayisi"] == 2 and x["ruh_hali"]["aksam_huzursuzlugu"]
-    assert x["ilaclar"]["alinan"] == 1 and x["ilaclar"]["kacirilan"] == 1
-    durum = {(d["ilac"], d["saat"]): d["durum"] for d in x["ilaclar"]["dozlar"]}
-    assert durum[("Donepezil", "13:00")] == "alınmadı" and durum[("Vitamin D", "21:00")] == "henüz zamanı gelmedi"
-    assert x["saglik"]["nabiz"] == {"min": 70, "ort": 81.7, "maks": 95}
-    assert x["saglik"]["uyku"]["saat"] == 6.0 and x["saglik"]["adim"] == 450
-    assert x["konum"]["cikis_sayisi"] == 1 and [o["tur"] for o in x["konum"]["olaylar"]] == ["cikis", "donus"]
-    assert (x["onay_bekleyen"]["bekleyen"], x["onay_bekleyen"]["celisen"], x["onay_bekleyen"]["toplam"]) == (1, 1, 2)
-    assert 1 <= len(x["yarin_icin"]) <= 3 and x["ozet"]
+    assert x["tarih"] == D and x["kaynak"] == "ai"
+    assert x["ozet"].startswith("Ayşe bugün 2 konuyu unuttu, 3 soruyu tekrar sordu.")
+    assert "Onayınızı bekleyen 1 anı var." in x["ozet"] and "Akşamüstü kısa bir huzursuzluk oldu." in x["ozet"]
+    assert 1 <= len(x["oneriler"]) <= 3
+    assert x["oneriler"][-1] == "Bu bir gözlem özetidir; değişiklik fark ederseniz doktorunuza danışın."
+    assert x["uyarilar"] == {"sari": 1, "turuncu": 0, "kirmizi": 0}
+    assert {u["konu"] for u in x["unutulanlar"]} == {"Zeynep'in ziyareti", "anahtar"}
+    assert x["tekrar_eden_sorular"] == [{"konu": "Saat kaç", "sayi": 2}] and x["tekrar_eden_soru"] == 3
+    assert x["konusma_sayisi"] == 2 and x["bekleyen_anilar"] == 1
+    assert [(i["etiket"], i["durum"]) for i in x["ilaclar"]] == [("sabah ilacı", "alındı"), ("akşam ilacı", "henüz zamanı gelmedi")]
+    assert x["konum"]["cikis_sayisi"] == 1 and x["konum"]["bolge_disi"] == 1 and x["konum"]["en_uzak_m"] > 1000
 
 
-def test_report_saved_and_audited():
+def test_aksam_raporu_idempotent_ve_kayitli():
     _fixture()
-    r = rs.create_daily_family_report()
-    row = db.one("SELECT * FROM reports WHERE id=?", (r["report_id"],))
-    assert row["kind"] == "daily_family" and row["period_start"] == D
-    assert db.one("SELECT * FROM audit_log WHERE tool='create_daily_family_report'")
-    g = rs.get_report(r["report_id"])
-    assert g["ok"] and g["rapor"]["tarih"] == D
+    a = builder.aksam_raporu_yaz()
+    b = builder.aksam_raporu_yaz(D)
+    assert a["yeni"] is True and b["yeni"] is False and a["rapor_id"] == b["rapor_id"]
+    assert b["icerik"]["ozet"] == a["icerik"]["ozet"]
+    assert db.one("SELECT COUNT(*) AS n FROM raporlar WHERE tur='aksam'")["n"] == 1
+    assert db.one("SELECT ozet FROM gunluk_ozetler WHERE tarih=?", (D,))["ozet"] == a["icerik"]["ozet"]
+    g = rs.get_report(a["rapor_id"])
+    assert g["ok"] and g["rapor"]["tarih"] == D and g["tur"] == "aksam"
     assert rs.get_report("yok")["error"] == "not_found"
 
 
-def test_empty_db_robust():
-    for fn in (rs.create_daily_family_report, rs.create_weekly_report, rs.create_doctor_summary):
-        r = fn()
-        assert r["ok"], r
+def test_tool_audit_ve_ikinci_cagri():
+    r1 = rs.create_daily_family_report()
+    r2 = rs.create_daily_family_report()
+    assert r1["yeni"] and not r2["yeni"] and r1["report_id"] == r2["report_id"]
+    assert db.one("SELECT * FROM audit_log WHERE tool='create_daily_family_report'")
+    assert rs.create_daily_family_report("bozuk")["error"] == "invalid"
+
+
+def test_bos_veri_saglam():
     x = rs.create_daily_family_report()["rapor"]
-    assert x["saglik"]["nabiz"] == "veri yok" and x["ilaclar"]["ozet"] == "veri yok"
-    assert x["konum"]["ozet"] == "veri yok" and x["hafiza"]["karsilastirma"] == "veri yok"
-    assert x["yarin_icin"]
+    assert x["tarih"] == D and x["ozet"] and x["uyarilar"] == {"sari": 0, "turuncu": 0, "kirmizi": 0}
+    assert x["konum"]["veri"] is False and x["unutulanlar"] == []
+    assert x["oneriler"][-1].startswith("Bu bir gözlem özetidir")
+    assert rs.create_weekly_report()["ok"] and rs.create_doctor_summary()["ok"]
 
 
-def test_weekly_and_doctor():
+def test_haftalik_yazilmaz_doktor_haftalik_doktor_olarak_yazilir():
     _fixture()
-    w = rs.create_weekly_report()["rapor"]
-    assert len(w["gunler"]) == 7 and w["ilac"]["kacirilan"] == 1 and w["egilimler"]
-    d = rs.create_doctor_summary(days=14)["rapor"]
-    assert d["siklik"]["tekrar_eden_soru"] == 2 and d["siklik"]["huzursuzluk"] == 2
-    assert d["ilac_uyumu"] == {"alinan": 1, "kacirilan": 1, "uyum_yuzdesi": 50}
-    assert d["aile_notlari"] and "teşhis" in d["uyari"]
-    assert db.query("SELECT kind FROM reports ORDER BY kind") == [{"kind": "doctor"}, {"kind": "weekly"}]
+    w = rs.create_weekly_report()
+    assert w["ok"] and w["report_id"] is None and len(w["rapor"]["gunler"]) == 7 and w["rapor"]["egilimler"]
+    assert db.query("SELECT * FROM raporlar") == []
+    d = rs.create_doctor_summary(days=14)
+    assert d["ok"]
+    x = d["rapor"]
+    assert x["siklik"]["tekrar_eden_soru"] == 2 and x["siklik"]["huzursuzluk"] == 1
+    assert x["uyari"] and x["tarih"] == D
+    assert db.query("SELECT tur FROM raporlar") == [{"tur": "haftalik_doktor"}]
+    assert rs.get_report(d["report_id"])["tur"] == "haftalik_doktor"
+
+
+def test_cikti_teshis_dili_ve_ilac_adi_yok():
+    _fixture()
+    s = json.dumps([rs.create_daily_family_report(), rs.create_weekly_report(), rs.create_doctor_summary()],
+                   ensure_ascii=False).lower()
+    for y in YASAK:
+        assert y not in s
 
 
 def test_role_forbidden(as_role):
@@ -97,27 +105,12 @@ def test_role_forbidden(as_role):
     assert r["ok"] is False and r["error"] == "forbidden"
 
 
-def test_seed_demo(tmp_path, monkeypatch):
-    seed_mod = pytest.importorskip("myosa.data.seed")
-    path = str(tmp_path / "demo.db")
-    monkeypatch.setenv("REFAKAT_DB_PATH", path)
-    db.reset_connection()
-    seed_mod.seed(db_path=path)
-    db.reset_connection()
-    monkeypatch.setenv("REFAKAT_NOW", "2026-12-05T20:30:00")
-    r = rs.create_daily_family_report("2026-12-05")
-    assert r["ok"] and r["rapor"]["ozet"]
-    assert rs.create_doctor_summary()["ok"] and rs.create_weekly_report()["ok"]
-    print("OZET:", r["rapor"]["ozet"])
-    db.reset_connection()
-
-
 async def test_stdio():
     _fixture()
     async with stdio_server("rapor", role="rapor") as s:
         names = {t.name for t in await s.list_tools()}
         assert {"create_daily_family_report", "create_weekly_report", "create_doctor_summary", "get_report"} <= names
         r = await call(s, "create_daily_family_report", {})
-        assert r["ok"] and r["rapor"]["ilaclar"]["kacirilan"] == 1
+        assert r["ok"] and r["rapor"]["tarih"] == D
         g = await call(s, "get_report", {"report_id": r["report_id"]})
         assert g["ok"]

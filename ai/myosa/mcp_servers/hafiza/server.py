@@ -10,12 +10,13 @@ Onayli kayit hicbir zaman degistirilmez (sadece review_memory ile).
 """
 import json
 import re
-import unicodedata
+from datetime import date as date_, timedelta
 
 from myosa.common import db, session
 from myosa.common.embedding import cosine, embed
 from myosa.common.errors import err, ok
 from myosa.common.server_base import RefakatServer
+from myosa.mcp_servers.hafiza.kisiler import kisileri_esitle, norm as _norm  # noqa: F401  (kisileri_esitle yeniden disa verilir)
 
 srv = RefakatServer("hafiza")
 
@@ -26,13 +27,6 @@ _NEG = {"degil", "yok", "hayir", "asla", "hic", "hicbir", "degildi", "olmadi"}
 _TIME_WORDS = {"pazartesi", "sali", "carsamba", "persembe", "cuma", "cumartesi", "pazar",
                "ocak", "subat", "mart", "nisan", "mayis", "haziran", "temmuz", "agustos",
                "eylul", "ekim", "kasim", "aralik", "sabah", "ogle", "aksam", "gece"}
-
-
-def _norm(text: str) -> str:
-    text = (text or "").replace("İ", "i").replace("I", "ı").lower().replace("ı", "i")
-    text = unicodedata.normalize("NFKD", text)
-    text = "".join(c for c in text if not unicodedata.combining(c))
-    return re.sub(r"[^a-z0-9 ]+", " ", text).strip()
 
 
 def _toks(text: str) -> list[str]:
@@ -61,8 +55,22 @@ def _pid() -> str:
 
 
 def _person_brief(p: dict) -> dict:
-    return {"id": p["id"], "ad": p["name"], "iliski": p.get("relation"), "aciklama": p.get("description"),
-            "durum": p.get("status")}
+    out = {"id": p["id"], "ad": p["name"], "iliski": p.get("relation"), "aciklama": p.get("description"),
+           "durum": p.get("status"), "vefat": bool(int(p.get("deceased") or 0))}
+    if out["vefat"]:
+        out["sorulursa"] = p.get("note")
+    return out
+
+
+def _vefat_ozeti(p: dict) -> str:
+    """Vefat eden kisi icin hasta ajaninin kullanacagi metin (kisi 'yasiyor' gibi anlatilmaz)."""
+    return f"{p['name']} ({p.get('relation') or 'yakın'}) vefat etti. Sorulursa: {p.get('note') or ''}".strip()
+
+
+def _kisiler() -> list[dict]:
+    """Profille esitler, sonra bu hastanin kisilerini doner (degisiklik yoksa tek sorgu)."""
+    kisileri_esitle()
+    return db.query("SELECT * FROM persons WHERE patient_id=?", (_pid(),))
 
 
 def _mem_brief(m: dict) -> dict:
@@ -89,7 +97,7 @@ def _match(person: dict, q: str) -> bool:
 @srv.tool()
 def find_person(name: str) -> dict:
     """Ada veya ilişkiye göre kişi bul (ör. 'Elif', 'torunum'). Birden çok eşleşme varsa adayları döner."""
-    rows = db.query("SELECT * FROM persons WHERE patient_id=? AND status='approved'", (_pid(),))
+    rows = [p for p in _kisiler() if p.get("status") == "approved"]
     hits = [p for p in rows if _match(p, name)]
     if not hits:
         return err("not_found", f"'{name}' adında veya ilişkisinde kişi bulunamadı")
@@ -97,20 +105,25 @@ def find_person(name: str) -> dict:
         return err("ambiguous", f"'{name}' için {len(hits)} kişi eşleşti, hangisi?",
                    candidates=[_person_brief(p) for p in hits])
     p = hits[0]
-    return ok(kisi=_person_brief(p), ozet=f"{p['name']} ({p.get('relation') or 'kişi'})")
+    if int(p.get("deceased") or 0):
+        return ok(kisi=_person_brief(p), vefat=True, sorulursa=p.get("note"), ozet=_vefat_ozeti(p))
+    return ok(kisi=_person_brief(p), vefat=False, ozet=f"{p['name']} ({p.get('relation') or 'kişi'})")
 
 
 @srv.tool()
 def get_person_context(person_id: str) -> dict:
     """Kişinin bilgisi ve onaylı son 5 anısı."""
+    kisileri_esitle()
     p = db.one("SELECT * FROM persons WHERE id=? AND patient_id=?", (person_id, _pid()))
     if not p:
         return err("not_found", "kişi bulunamadı")
     mems = db.query(
         "SELECT * FROM memories WHERE patient_id=? AND person_id=? AND status='approved' "
         "ORDER BY COALESCE(occurred_at, created_at) DESC LIMIT 5", (_pid(), person_id))
-    return ok(kisi=_person_brief(p), anilar=[_mem_brief(m) for m in mems],
-              ozet=f"{p['name']}: {p.get('relation') or ''}. {len(mems)} onaylı anı.")
+    vefat = bool(int(p.get("deceased") or 0))
+    ozet = (_vefat_ozeti(p) + f" {len(mems)} onaylı anı." if vefat
+            else f"{p['name']}: {p.get('relation') or ''}. {len(mems)} onaylı anı.")
+    return ok(kisi=_person_brief(p), vefat=vefat, anilar=[_mem_brief(m) for m in mems], ozet=ozet)
 
 
 @srv.tool()
@@ -140,16 +153,6 @@ def _resolve_person(name: str | None) -> str | None:
                                  "created_at": session.now_iso()})
 
 
-def _resolve_place(name: str | None) -> str | None:
-    if not name:
-        return None
-    n = _norm(name)
-    for p in db.query("SELECT * FROM places WHERE patient_id=?", (_pid(),)):
-        if _norm(p["name"]) == n:
-            return p["id"]
-    return db.insert("places", {"patient_id": _pid(), "name": name.strip(), "created_at": session.now_iso()})
-
-
 @srv.tool(write=True)
 def propose_memory(content: str, kind: str = "event", person_name: str | None = None,
                    place_name: str | None = None, occurred_at: str | None = None) -> dict:
@@ -160,7 +163,6 @@ def propose_memory(content: str, kind: str = "event", person_name: str | None = 
     if kind not in KINDS:
         return err("invalid", f"tür şunlardan biri olmalı: {sorted(KINDS)}")
     person_id = _resolve_person(person_name)
-    place_id = _resolve_place(place_name)
     vec = embed(content)
     status, conflict_with = "pending", None
     approved = db.query("SELECT * FROM memories WHERE patient_id=? AND status='approved'", (_pid(),))
@@ -174,7 +176,7 @@ def propose_memory(content: str, kind: str = "event", person_name: str | None = 
     s = session.current()
     mid = db.insert("memories", {
         "patient_id": s.patient_id, "kind": kind, "content": content, "person_id": person_id,
-        "place_id": place_id, "occurred_at": occurred_at, "status": status, "source": "patient",
+        "place_name": (place_name or "").strip() or None, "occurred_at": occurred_at, "status": status, "source": "patient",
         "conflict_with": conflict_with, "created_by_agent": s.agent_role,
         "conversation_id": s.conversation_id, "embedding": json.dumps(vec), "created_at": session.now_iso()})
     ozet = ("Mevcut onaylı bilgiyle çelişiyor; aile incelemesine işaretlendi." if status == "conflict"
@@ -245,9 +247,10 @@ def log_recall(topic: str, outcome: str, detail: str | None = None) -> dict:
 @srv.tool()
 def get_forgetting_log(date: str | None = None) -> dict:
     """Günün unutulanları, tekrar eden soruları (sayıyla), hatırlananları ve hatırlama oranı."""
-    day = date or session.today()
-    rows = db.query("SELECT * FROM recall_events WHERE patient_id=? AND ts LIKE ? ORDER BY ts",
-                    (_pid(), day + "%"))
+    day = (date or session.today())[:10]
+    sonraki = (date_.fromisoformat(day) + timedelta(days=1)).isoformat()
+    rows = db.query("SELECT * FROM recall_events WHERE patient_id=? AND ts >= ? AND ts < ? ORDER BY ts",
+                    (_pid(), day, sonraki))
     forgot, remembered, repeated, confused = {}, {}, {}, {}
     for r in rows:
         bucket = {"forgot": forgot, "remembered": remembered, "repeated_question": repeated,

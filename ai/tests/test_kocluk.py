@@ -1,10 +1,12 @@
 from myosa.common import db
 from myosa.mcp_servers.kocluk import server as k
+from myosa.data.guidance import GUIDANCE
+from tests.conftest import PATIENT_ID
 from tests.helpers import call, stdio_server
 
 
 def _strat(name, tried, succ):
-    db.insert("strategies", {"patient_id": "p-ayse", "name": name, "tried": tried, "succeeded": succ})
+    db.insert("strategies", {"patient_id": PATIENT_ID, "name": name, "tried": tried, "succeeded": succ})
 
 
 def test_scores_order_and_explore():
@@ -35,12 +37,26 @@ def test_record_outcome_creates_and_updates():
     assert db.one("SELECT COUNT(*) n FROM audit_log WHERE tool='record_strategy_outcome'")["n"] == 3
 
 
+def test_strateji_adlari_buyuk_kucuk_harf_duyarsiz():
+    _strat("Zeki Müren şarkıları", 3, 2)
+    r = k.record_strategy_outcome("ZEKİ MÜREN ŞARKILARI", worked=True)
+    assert not r["yeni_yontem"] and r["denenen"] == 4 and r["ise_yarayan"] == 3
+
+
+def test_rehber_metinlerinde_teshis_dili_yok():
+    metin = " ".join(g["title"] + " " + g["content"] for g in GUIDANCE).lower()
+    for yasak in ("teşhis", "tarama", "tedavi"):
+        assert yasak not in metin
+    assert any("vefat" in g["tags"] for g in GUIDANCE)
+
+
 def test_search_guidance_and_dice():
     r = k.search_guidance("akşam huzursuzluk gün batımı")
     assert r["ok"] and 1 <= len(r["sonuclar"]) <= 3 and r["sonuclar"][0]["kaynak"]
     r = k.search_guidance("kaybolma dolaşma dışarı çıkmak")
     assert "kaybolma" in r["sonuclar"][0]["baslik"].lower() or "dışarı" in r["sonuclar"][0]["baslik"].lower()
     assert k.search_guidance("  ")["error"] == "invalid"
+    assert "vefat" in k.search_guidance("vefat eden eşini soruyor")["sonuclar"][0]["baslik"].lower()
     assert [a["adim"][0] for a in k.get_dice_template()["adimlar"]] == ["D", "I", "C", "E"]
 
 

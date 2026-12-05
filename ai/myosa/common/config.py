@@ -4,7 +4,8 @@ from pathlib import Path
 
 AI_ROOT = Path(__file__).resolve().parents[2]          # .../ai
 PKG_ROOT = AI_ROOT / "myosa"
-SCHEMA_PATH = PKG_ROOT / "data" / "schema.sql"
+SCHEMA_PATH = PKG_ROOT / "data" / "schema.sql"               # ai ic tablolari (SQLite)
+ORTAK_SCHEMA_PATH = PKG_ROOT / "data" / "ortak_sqlite.sql"   # public tablolarin SQLite aynasi
 
 
 def _load_dotenv() -> None:
@@ -34,3 +35,44 @@ def db_path() -> str:
 LLM_BASE_URL = get("LLM_BASE_URL", "https://api.together.ai/v1")
 LLM_API_KEY = get("LLM_API_KEY")
 LLM_MODEL = get("LLM_MODEL", "meta-models/Muse-Glimmer-30B")
+
+
+# --- Supabase (tek veri kaynagi) -------------------------------------------
+# Degerler import aninda degil, her cagrida okunur: testler monkeypatch.setenv kullanabilsin.
+def supabase_url() -> str | None:
+    v = get("SUPABASE_URL")
+    return v.rstrip("/") if v else None
+
+
+def supabase_service_key() -> str | None:
+    return get("SUPABASE_SERVICE_KEY")
+
+
+def supabase_publishable_key() -> str | None:
+    return get("SUPABASE_PUBLISHABLE_KEY")
+
+
+def shared_secret() -> str | None:
+    return get("MYOSA_SHARED_SECRET")
+
+
+def arac_modu() -> str:
+    """'ici': araclar ayni surecte dogrudan cagrilir; 'surec': her sunucu ayri stdio sureci."""
+    v = (get("MYOSA_ARAC_MODU", "ici") or "ici").lower()
+    return v if v in ("ici", "surec") else "ici"
+
+
+SUPABASE_URL = get("SUPABASE_URL")
+SUPABASE_SERVICE_KEY = get("SUPABASE_SERVICE_KEY")
+SUPABASE_PUBLISHABLE_KEY = get("SUPABASE_PUBLISHABLE_KEY")
+MYOSA_SHARED_SECRET = get("MYOSA_SHARED_SECRET")
+MYOSA_ARAC_MODU = arac_modu()
+HASTA_SAAT_DILIMI = "Europe/Istanbul"
+
+
+def backend() -> str:
+    """'supabase' ya da 'sqlite'. MYOSA_DB_BACKEND ile zorlanabilir; yoksa URL + service key varsa supabase."""
+    zorla = (get("MYOSA_DB_BACKEND") or "").lower()
+    if zorla in ("supabase", "sqlite"):
+        return zorla
+    return "supabase" if (supabase_url() and supabase_service_key()) else "sqlite"

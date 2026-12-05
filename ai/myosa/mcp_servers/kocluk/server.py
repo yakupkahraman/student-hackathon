@@ -5,6 +5,7 @@ from myosa.common import db, embedding, session
 from myosa.common.errors import err, ok
 from myosa.common.server_base import RefakatServer
 from myosa.data.guidance import load_guidance
+from myosa.mcp_servers.hafiza.kisiler import norm
 
 srv = RefakatServer("kocluk")
 
@@ -60,18 +61,20 @@ def record_strategy_outcome(strategy_name: str, worked: bool | None = None, note
     if not name:
         return err("invalid", "Yöntem adı boş")
     pid = session.current().patient_id
-    row = db.one("SELECT * FROM strategies WHERE patient_id=? AND lower(name)=lower(?)", (pid, name))
+    # buyuk-kucuk harf ve Turkce karakter duyarsiz eslesme Python'da yapilir (SQL'de lower() Turkce'de tutarsiz)
+    row = next((r for r in db.query("SELECT * FROM strategies WHERE patient_id=?", (pid,))
+                if norm(r["name"]) == norm(name)), None)
     if row is None:
         sid = db.insert("strategies", {"patient_id": pid, "name": name, "tried": 0, "succeeded": 0})
-        row = db.one("SELECT * FROM strategies WHERE id=?", (sid,))
+        row = {"id": sid, "name": name, "tried": 0, "succeeded": 0}
         yeni = True
     else:
         yeni = False
     db.insert("strategy_outcomes", {"patient_id": pid, "strategy_id": row["id"], "ts": session.now_iso(),
                                     "worked": None if worked is None else int(bool(worked)), "note": note})
     if worked is not None:
-        db.execute("UPDATE strategies SET tried=tried+1, succeeded=succeeded+? WHERE id=?",
-                   (1 if worked else 0, row["id"]))
+        db.execute("UPDATE strategies SET tried=?, succeeded=? WHERE id=?",
+                   (int(row["tried"] or 0) + 1, int(row["succeeded"] or 0) + (1 if worked else 0), row["id"]))
     row = db.one("SELECT * FROM strategies WHERE id=?", (row["id"],))
     return ok(yontem=row["name"], yeni_yontem=yeni, denenen=row["tried"], ise_yarayan=row["succeeded"],
               basari_orani=_rate(row["tried"], row["succeeded"]), sonuc_bilinmiyor=worked is None)

@@ -1,25 +1,38 @@
-"""Ajan orkestrasyonu: router -> ilgili ajan (rolun MCP sunuculariyla) -> sonuc.
-Hasta kimligi her zaman fonksiyon parametresinden (oturum) gelir; model asla patient_id gormez/vermez."""
+"""Ajan orkestrasyonu: sohbet (hasta / refakatci), gozetim, aksam raporu.
+
+Hasta kimligi her zaman OTURUMDAN gelir (``session.oturum``); model asla patient_id gormez/vermez.
+Servis katmani kimligi dogrular (JWT -> kullanici -> hasta) ve ``sohbet`` fonksiyonuna hasta_id verir.
+
+Sohbet sozlesmesi (docs/api.md): cevap ``{konusma_id, konusma_metni, ekran_metni, kaynaklar, eylemler}``.
+"""
+import asyncio
 import json
 import logging
+import re
+import time
 import uuid
-from contextlib import AsyncExitStack
+from datetime import datetime
 from typing import Any
 
 from agents import Agent, Runner
 
-from myosa.ajanlar import llm, mcp_pool, prompts, router
-from myosa.ajanlar.util import parse_tool_output
-from myosa.common import db, session
+from myosa.ajanlar import kurallar, llm, mcp_pool, prompts
+from myosa.ajanlar.util import norm, parse_tool_output
+from myosa.common import db, kaynak, session
 
 log = logging.getLogger("myosa.orkestra")
 MAX_TURNS = 8
+VARSAYILAN_HASTA = "Seni dinliyorum."
+YEDEK_CEVAP = "Şu an sana tam cevap veremiyorum. İstersen yakınlarını arayabilirim."
+YEDEK_REFAKATCI = "Şu an yanıt üretemedim."
+_TANI_DILI = re.compile(r"\b(teshis|tarama|tedavi)\w*")
 
 
 # ------------------------------------------------------------------ yardimcilar
 def pseudonym(patient_id: str) -> str:
-    p = db.one("SELECT pseudonym FROM patients WHERE id=?", (patient_id,))
-    return p["pseudonym"] if p else "hasta"
+    """Takma ad (kaynak.takma_ad). Oturum yoksa gecici oturum acilir."""
+    with session.oturum(patient_id, "sistem", now=session.now()):
+        return kaynak.takma_ad() or "hasta"
 
 
 def tool_calls_of(result) -> list[str]:
@@ -46,70 +59,190 @@ def tool_outputs_of(result) -> dict[str, list]:
 
 
 def store_message(patient_id: str, conversation_id: str, speaker: str, text: str) -> None:
-    db.insert("messages", {"patient_id": patient_id, "conversation_id": conversation_id,
-                           "ts": session.now_iso(), "speaker": speaker, "text": text})
+    """Sohbet satiri. id zaman damgalidir: ayni saniyedeki satirlar da sirasini korur (rowid kullanilmaz)."""
+    db.insert("messages", {"id": f"{time.time_ns():020d}-{uuid.uuid4().hex[:8]}", "patient_id": patient_id,
+                           "conversation_id": conversation_id, "ts": session.now_iso(), "speaker": speaker, "text": text})
 
 
 def history(patient_id: str, conversation_id: str, limit: int = 6) -> list[dict]:
     rows = db.query("SELECT speaker, text FROM messages WHERE patient_id=? AND conversation_id=? "
-                    "ORDER BY rowid DESC LIMIT ?", (patient_id, conversation_id, limit))
-    out = []
-    for r in reversed(rows):
-        out.append({"role": "assistant" if r["speaker"] == "assistant" else "user", "content": r["text"]})
-    return out
+                    "ORDER BY ts DESC, id DESC LIMIT ?", (patient_id, conversation_id, limit))
+    return [{"role": "assistant" if r["speaker"] == "assistant" else "user", "content": r["text"]}
+            for r in reversed(rows)]
+
+
+def profil_bilgisi() -> dict:
+    """Istemler icin profil (oturum hastasi)."""
+    return {"ad": kaynak.ad(), "aile": kaynak.aile(), "vefat": kaynak.vefat_edenler(),
+            "sakinlestirenler": kaynak.sakinlestirenler(), "tetikleyiciler": kaynak.tetikleyiciler(),
+            "rutin": kaynak.rutin()}
+
+
+def _istem(role: str) -> str:
+    if role == "router":
+        return prompts.router()
+    return prompts.for_role(role, kaynak.takma_ad() or "hasta", prompts.profil_metni(profil_bilgisi()))
+
+
+def tani_dili_temizle(metin: str) -> str:
+    """Kullaniciya gorunen metinde teshis/tarama/tedavi gecen cumleleri atar (son guvenlik agi)."""
+    if not _TANI_DILI.search(norm(metin)):
+        return metin
+    cumleler = re.split(r"(?<=[.!?])\s+", metin)
+    kalan = [c for c in cumleler if not _TANI_DILI.search(norm(c))]
+    return " ".join(kalan).strip()
 
 
 async def run_agent(role: str, patient_id: str, user_input: Any, conversation_id: str | None = None) -> Any:
-    """Rolun MCP sunucularini acar, ajani calistirir, sunuculari kapatir. RunResult doner."""
-    async with AsyncExitStack() as stack:
-        servers = []
-        for s in mcp_pool.servers_for_role(role, patient_id, conversation_id):
-            servers.append(await stack.enter_async_context(s))
-        agent = Agent(name=role, instructions=prompts.for_role(role, pseudonym(patient_id)),
-                      model=llm.get_model(), model_settings=llm.get_model_settings(), mcp_servers=servers)
-        return await Runner.run(agent, user_input, max_turns=MAX_TURNS)
+    """Rolun araclariyla ajani calistirir (``ici``: FunctionTool, ``surec``: stdio MCP). RunResult doner.
+
+    Araclar oturumdan hasta/rol/saat/JWT'yi okur; bu yuzden ajan KENDI rolunun oturumunda calisir
+    (saat ve kullanici JWT'si disaridan devralinir)."""
+    with session.oturum(patient_id, role, conversation_id, now=session.now(), user_jwt=session.user_jwt()):
+        istem = await asyncio.to_thread(_istem, role)
+        async with mcp_pool.arac_ortami(role, patient_id, conversation_id) as (servers, tools):
+            agent = Agent(name=role, instructions=istem, model=llm.get_model(),
+                          model_settings=llm.get_model_settings(), mcp_servers=servers, tools=tools)
+            return await Runner.run(agent, user_input, max_turns=MAX_TURNS)
 
 
-def _notif_ids(patient_id: str) -> set[str]:
-    return {r["id"] for r in db.query("SELECT id FROM notifications WHERE patient_id=?", (patient_id,))}
+def _kritik_hata(e: Exception) -> bool:
+    """Veri katmani hatalari (Supabase) cevabi 502'ye cevirir; digerleri (LLM vb.) yedek cevapla yutulur."""
+    from myosa.common.supabase import SupabaseHatasi
+    return isinstance(e, (db.DbHatasi, SupabaseHatasi))
 
 
-def _new_notifs(patient_id: str, before: set[str]) -> list[dict]:
-    return [r for r in db.query("SELECT * FROM notifications WHERE patient_id=? ORDER BY rowid", (patient_id,))
-            if r["id"] not in before]
-
-
-# ------------------------------------------------------------------ hasta
-async def handle_patient_message(patient_id: str, text: str, conversation_id: str | None = None) -> dict:
-    conversation_id = conversation_id or f"conv-{uuid.uuid4().hex[:8]}"
-    decision = await router.route("patient", text)
-    prior = history(patient_id, conversation_id)
-    store_message(patient_id, conversation_id, "patient", text)
-    result = await run_agent("hasta", patient_id, prior + [{"role": "user", "content": text}], conversation_id)
-    cevap = str(result.final_output or "").strip() or "Seni dinliyorum."
-    store_message(patient_id, conversation_id, "assistant", cevap)
-    calls = tool_calls_of(result)
-    cikarim_calls: list[str] = []
+# ------------------------------------------------------------------ sohbet
+def _cikarim_json(metin: str) -> dict:
+    m = re.search(r"\{.*\}", metin or "", re.S)
+    if not m:
+        return {}
     try:
-        cres = await run_agent("cikarim", patient_id, text, conversation_id)
-        cikarim_calls = tool_calls_of(cres)
-    except Exception as e:                        # cikarim hatasi cevabi bozmaz
-        log.warning("cikarim ajani hata verdi: %s", e)
-    return {"cevap": cevap, "ajan": "hasta", "conversation_id": conversation_id,
-            "router": decision.model_dump(), "tool_calls": calls, "cikarim_tool_calls": cikarim_calls}
+        d = json.loads(m.group(0))
+        return d if isinstance(d, dict) else {}
+    except ValueError:
+        return {}
 
 
-# ------------------------------------------------------------------ bakim veren
-async def handle_caregiver_message(patient_id: str, text: str, conversation_id: str | None = None) -> dict:
-    conversation_id = conversation_id or f"conv-{uuid.uuid4().hex[:8]}"
-    decision = await router.route("caregiver", text)
-    prior = history(patient_id, conversation_id)
-    store_message(patient_id, conversation_id, "caregiver", text)
-    result = await run_agent("bakim_veren", patient_id, prior + [{"role": "user", "content": text}], conversation_id)
-    cevap = str(result.final_output or "").strip() or "Şu an yanıt üretemedim."
-    store_message(patient_id, conversation_id, "assistant", cevap)
-    return {"cevap": cevap, "ajan": "bakim_veren", "conversation_id": conversation_id,
-            "router": decision.model_dump(), "tool_calls": tool_calls_of(result)}
+def _hasta_hazirla(patient_id: str, konusma_id: str, metin: str) -> dict:
+    """Ajan calismadan once gereken veri (tek thread, tek yerde)."""
+    return {
+        "gecmis": history(patient_id, konusma_id),
+        "aile": kaynak.aile(),
+        "refakatciler": kaynak.refakatciler() if kurallar.ara_niyeti(metin) else [],
+        "bolgeler": [b["ad"] for b in kaynak.guvenli_bolgeler()],
+        "onceki": [k["transkript"] for k in kaynak.bugunku_kayitlar()],
+    }
+
+
+def _hasta_bitir(patient_id: str, konusma_id: str, metin: str, cevap: str, yapilandirilmis: dict) -> str:
+    store_message(patient_id, konusma_id, "patient", metin)
+    store_message(patient_id, konusma_id, "assistant", cevap)
+    return kaynak.kayit_yaz(metin, yapilandirilmis)
+
+
+async def _hasta_sohbeti(patient_id: str, metin: str, konusma_id: str) -> tuple[dict, dict]:
+    hazir = await asyncio.to_thread(_hasta_hazirla, patient_id, konusma_id, metin)
+    eylemler: list[dict] = []
+    calls: list[str] = []
+    llm_eylem: str | None = None
+
+    if kurallar.acil_mi(metin):
+        # LLM'e gitmeden: acil zinciri baslar (basarisizsa hata yukari cikar -> 502; yalan soylemeyiz).
+        await asyncio.to_thread(kaynak.acil_baslat, {"metin": metin, "kaynak": "sohbet"})
+        cevap = kurallar.ACIL_CEVAP
+        eylemler.append({"tip": "acil_basladi"})
+    else:
+        girdi = hazir["gecmis"] + [{"role": "user", "content": metin}]
+        sonuc = await asyncio.gather(run_agent("hasta", patient_id, girdi, konusma_id),
+                                     run_agent("cikarim", patient_id, metin, konusma_id), return_exceptions=True)
+        ana, cik = sonuc
+        if isinstance(ana, Exception):
+            if _kritik_hata(ana):
+                raise ana
+            log.error("hasta ajani hata verdi: %s", ana)
+            cevap = YEDEK_CEVAP
+        else:
+            cevap = str(ana.final_output or "").strip() or VARSAYILAN_HASTA
+            calls = tool_calls_of(ana)
+        if isinstance(cik, Exception):
+            log.warning("cikarim ajani hata verdi: %s", cik)
+        else:
+            e = _cikarim_json(str(cik.final_output or "")).get("eylem")
+            llm_eylem = e.strip() if isinstance(e, str) and 0 < len(e.strip()) <= 160 else None
+        cevap = tani_dili_temizle(cevap) or VARSAYILAN_HASTA
+
+        if kurallar.ara_niyeti(metin):
+            kisi = kurallar.ara_kisisi(metin, hazir["refakatciler"], hazir["aile"])
+            if kisi:
+                e = kurallar.ara_eylemi(kisi)
+                eylemler.append(e)
+                if norm(e["kisi_adi"]) not in norm(cevap):
+                    cevap = f"{kurallar.belirtme(e['kisi_adi'])} arıyorum."
+
+    yap: dict[str, Any] = {
+        "tekrar_eden_soru": kurallar.tekrar_eden_soru(metin, hazir["onceki"]),
+        "cevap": cevap, "konusma_id": konusma_id,
+    }
+    yer = kurallar.yer_beyani(metin, hazir["bolgeler"])
+    if yer:
+        yap["yer_beyani"] = yer
+    eylem = kurallar.eylem_ozeti(metin) or llm_eylem
+    if eylem:
+        yap["eylem"] = eylem
+    kayit_id = await asyncio.to_thread(_hasta_bitir, patient_id, konusma_id, metin, cevap, yap)
+    return ({"konusma_id": konusma_id, "konusma_metni": cevap, "ekran_metni": cevap,
+             "kaynaklar": [kayit_id], "eylemler": eylemler},
+            {"tool_calls": calls, "yapilandirilmis": yap})
+
+
+async def _refakatci_sohbeti(patient_id: str, metin: str, konusma_id: str) -> tuple[dict, dict]:
+    gecmis = await asyncio.to_thread(history, patient_id, konusma_id)
+    calls: list[str] = []
+    try:
+        res = await run_agent("bakim_veren", patient_id, gecmis + [{"role": "user", "content": metin}], konusma_id)
+        cevap = str(res.final_output or "").strip() or YEDEK_REFAKATCI
+        calls = tool_calls_of(res)
+    except Exception as e:
+        if _kritik_hata(e):
+            raise
+        log.error("bakim_veren ajani hata verdi: %s", e)
+        cevap = YEDEK_REFAKATCI
+    cevap = tani_dili_temizle(cevap) or YEDEK_REFAKATCI
+
+    def _yaz():
+        store_message(patient_id, konusma_id, "caregiver", metin)
+        store_message(patient_id, konusma_id, "assistant", cevap)
+    await asyncio.to_thread(_yaz)                      # refakatci konusmalari kayitlar'a YAZILMAZ
+    return ({"konusma_id": konusma_id, "konusma_metni": cevap, "ekran_metni": cevap, "kaynaklar": [], "eylemler": []},
+            {"tool_calls": calls})
+
+
+def _zaman(istemci_zamani: str | None) -> datetime | None:
+    if not istemci_zamani:
+        return None
+    try:
+        return datetime.fromisoformat(istemci_zamani.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+async def sohbet_ayrintili(rol: str, patient_id: str, metin: str, konusma_id: str | None = None,
+                           istemci_zamani: str | None = None, user_jwt: str | None = None) -> tuple[dict, dict]:
+    """(sozlesme cevabi, ic bilgi). ic bilgi: tool_calls, yapilandirilmis."""
+    konusma_id = konusma_id or str(uuid.uuid4())
+    ajan_rol = "hasta" if rol == "hasta" else "bakim_veren"
+    with session.oturum(patient_id, ajan_rol, konusma_id, now=_zaman(istemci_zamani), user_jwt=user_jwt):
+        if rol == "hasta":
+            return await _hasta_sohbeti(patient_id, metin, konusma_id)
+        return await _refakatci_sohbeti(patient_id, metin, konusma_id)
+
+
+async def sohbet(rol: str, patient_id: str, metin: str, konusma_id: str | None = None,
+                 istemci_zamani: str | None = None, user_jwt: str | None = None) -> dict:
+    """POST /chat'in cekirdegi. Cevap: konusma_id, konusma_metni, ekran_metni, kaynaklar, eylemler."""
+    cevap, _ = await sohbet_ayrintili(rol, patient_id, metin, konusma_id, istemci_zamani, user_jwt)
+    return cevap
 
 
 # ------------------------------------------------------------------ gozetim
@@ -123,52 +256,28 @@ def _rules(patient_id: str) -> dict | None:
 
 
 async def run_surveillance(patient_id: str, kural_sonucu: dict | None = None) -> dict:
-    before = _notif_ids(patient_id)
-    kural = kural_sonucu if kural_sonucu is not None else _rules(patient_id)
+    """Gozetim ajani: bildirim_yaz (sari/turuncu) ve cikti_yaz (hasta) araclariyla calisir; KIRMIZI uretemez.
+    Doner: {ozet, tool_calls, kural}."""
+    kural = kural_sonucu
+    if kural is None:
+        with session.oturum(patient_id, "sistem", now=session.now()):
+            kural = await asyncio.to_thread(_rules, patient_id)
     conv = f"gozetim-{uuid.uuid4().hex[:8]}"
     ozet, calls = "", []
     try:
         result = await run_agent("gozetim", patient_id, "Düzenli kontrol: durumu değerlendir.", conv)
         ozet, calls = str(result.final_output or "").strip(), tool_calls_of(result)
     except Exception as e:
+        if _kritik_hata(e):
+            raise
         log.exception("gozetim ajani hata verdi")
         ozet = f"Gözetim ajanı çalışamadı: {e}"
-    return {"ozet": ozet, "tool_calls": calls, "kural": kural,
-            "bildirimler": _new_notifs(patient_id, before)}
+    return {"ozet": ozet, "tool_calls": calls, "kural": kural}
 
 
-# ------------------------------------------------------------------ sensor
-def store_sensor_event(patient_id: str, event: dict) -> list[str]:
-    ts = event.get("ts") or session.now_iso()
-    stored = []
-    if event.get("heart_rate") is not None or event.get("steps") is not None:
-        db.insert("vitals", {"patient_id": patient_id, "ts": ts, "heart_rate": event.get("heart_rate"),
-                             "steps": event.get("steps")})
-        stored.append("vitals")
-    if event.get("lat") is not None and event.get("lon") is not None:
-        db.insert("locations", {"patient_id": patient_id, "ts": ts, "lat": event["lat"], "lon": event["lon"],
-                                "label": event.get("label")})
-        stored.append("locations")
-    return stored
-
-
-async def handle_sensor_event(patient_id: str, event: dict) -> dict:
-    stored = store_sensor_event(patient_id, event)
-    before = _notif_ids(patient_id)
-    kural = _rules(patient_id)
-    huzursuz = bool(event.get("restlessness") or str(event.get("type", "")) in ("restlessness", "agitation"))
-    needs_agent = bool(kural and kural.get("needs_agent")) or huzursuz
-    out: dict = {"saklanan": stored, "kural": kural, "ajan_calisti": False}
-    if needs_agent:
-        s = await run_surveillance(patient_id, kural_sonucu=kural)
-        out.update(ajan_calisti=True, ozet=s["ozet"], tool_calls=s["tool_calls"])
-    out["bildirimler"] = _new_notifs(patient_id, before)
-    return out
-
-
-# ------------------------------------------------------------------ aksam raporu
+# ------------------------------------------------------------------ aksam raporu (ajan yolu; /events deterministik yazar)
 async def run_evening_report(patient_id: str) -> dict:
-    if not mcp_pool.server_exists("rapor"):
+    if not mcp_pool.server_available("rapor"):
         return {"ok": False, "error": "not_found", "message": "rapor sunucusu henüz yok"}
     conv = f"rapor-{uuid.uuid4().hex[:8]}"
     try:
@@ -178,8 +287,10 @@ async def run_evening_report(patient_id: str) -> dict:
     outs = tool_outputs_of(result).get("create_daily_family_report", [])
     rapor = outs[0] if outs else None
     if rapor is None:
-        row = db.one("SELECT content FROM reports WHERE patient_id=? AND kind='daily_family' ORDER BY rowid DESC LIMIT 1",
+        row = db.one("SELECT icerik FROM raporlar WHERE hasta_id=? AND tur='aksam' ORDER BY olusturuldu DESC LIMIT 1",
                      (patient_id,))
-        rapor = json.loads(row["content"]) if row else None
+        if row:
+            icerik = row["icerik"]
+            rapor = json.loads(icerik) if isinstance(icerik, str) else icerik
     return {"ok": rapor is not None, "rapor": rapor, "ozet": str(result.final_output or "").strip(),
             "tool_calls": tool_calls_of(result)}

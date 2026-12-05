@@ -15,6 +15,9 @@ Ornek:
 
 Her cagri once rol iznini kontrol eder; izin yoksa err("forbidden") doner.
 Araclar sade fonksiyon olarak da cagrilabilir (testlerde dogrudan cagirin).
+
+Tek surecte arac modu icin: ``srv.araclar`` {arac_adi: SARMALANMIS fonksiyon} sozlugudur (izin kontrolu ve
+denetim kaydi dahil, imza ve docstring korunur); ``srv.yazma`` yazma araclarinin (write=True) adlari kumesidir.
 """
 import functools
 from typing import Callable
@@ -29,6 +32,8 @@ class RefakatServer:
     def __init__(self, name: str, instructions: str | None = None):
         self.name = name
         self.mcp = MCPServer(name, instructions=instructions) if instructions else MCPServer(name)
+        self.araclar: dict[str, Callable] = {}
+        self.yazma: set[str] = set()
 
     def tool(self, write: bool = False) -> Callable:
         def deco(fn: Callable) -> Callable:
@@ -43,6 +48,9 @@ class RefakatServer:
                 return result
 
             self.mcp.tool()(wrapper)
+            self.araclar[fn.__name__] = wrapper
+            if write:
+                self.yazma.add(fn.__name__)
             return wrapper
         return deco
 

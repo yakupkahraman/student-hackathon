@@ -4,6 +4,7 @@ Metinler herkese acik bakim veren tavsiyelerinden OZETLENMIS ve yeniden yazilmis
 (birebir alinti degildir). Tibbi veya ilac tavsiyesi icermez; doktora danisma yonlendirmesi vardir.
 """
 from myosa.common import db, embedding
+from myosa.data.toplu import toplu_ekle
 
 ALZ = "Alzheimer's Association (alz.org)"
 NIA = "National Institute on Aging (nia.nih.gov)"
@@ -40,15 +41,33 @@ GUIDANCE: list[dict] = [
      "content": "Davranışı önce ayrıntılı tanımlayın: ne, ne zaman, nerede, kiminle. Sonra nedenini araştırın: ağrı, açlık, yorgunluk, ortam, ilaç değişikliği, sıkıntı. Bir sağlık sorunu şüphesi varsa doktora danışın."},
     {"title": "DICE: Oluştur ve değerlendir", "source": DICE, "tags": "dice,davranış,yöntem",
      "content": "Nedene uygun küçük bir değişiklik deneyin: ortamı sadeleştirin, rutini ayarlayın, iletişimi yumuşatın. Sonra işe yarayıp yaramadığına bakın; yaramadıysa başka bir yol deneyin."},
+    {"title": "Sevdiği şarkılarla sakinleşme", "source": ALZ, "tags": "müzik,şarkı,sakinlik,akşam,huzursuzluk",
+     "content": "Gençlik yıllarının tanıdık şarkılarını düşük sesle açmak, çoğu kişide gerginliği azaltır. Şarkıya eşlik etmesine izin verin; sözleri hatırlamak ona başarı hissi verir."},
+    {"title": "Eski mesleği ve el işini konuşmak", "source": NIA, "tags": "meslek,dikiş,anı,sakinlik,etkinlik",
+     "content": "Yıllarca yaptığı işten söz etmek (dikiş, kumaş, ölçü almak) kişiye değer verildiğini hissettirir. Soru sorun, anlattıklarını dinleyin; eline kumaş parçası ya da düğme vermek de yatıştırabilir."},
+    {"title": "Torun fotoğrafları ve aile albümü", "source": ALZ, "tags": "fotoğraf,torun,aile,anı,sakinlik",
+     "content": "Sevilen çocukların fotoğraflarına birlikte bakmak, adlarını ve küçük hikâyelerini anmak sıcak bir bağ kurar. Fotoğrafı hatırlamasa bile duyguya eşlik edin, hatırlamadığını vurgulamayın."},
+    {"title": "Vefat eden yakınını soran kişiye", "source": ALZ, "tags": "vefat,yas,eş,soru,iletişim",
+     "content": "Vefat etmiş bir yakınını soran kişiye çoğu zaman haberi yeniden vermek acı yaşatır. Doğruyu yumuşak bir dille söylemek, özlemine karşılık vermek ve o kişiyle ilgili güzel bir anıya yönelmek daha iyi gelir. Yalan söylemeyin; konu tekrar ağırlaşırsa doktorunuza danışın."},
     {"title": "Bakım verenin kendine de bakması", "source": ALZ, "tags": "bakım veren,yorgunluk,destek",
      "content": "Yorgun bir bakım veren sakin kalmakta zorlanır. Yardım istemek, kısa molalar vermek ve destek gruplarından faydalanmak hem sizi hem sevdiğiniz kişiyi korur."},
 ]
 
 
-def load_guidance() -> int:
-    """Tablo bossa rehber metinlerini embedding ile ekler; eklenen sayiyi dondurur."""
-    if db.one("SELECT 1 AS x FROM guidance LIMIT 1"):
+def guidance_satirlari() -> list[list]:
+    """guidance tablosu satirlari: [id, title, content, source, tags, embedding]."""
+    return [[db.new_id(), g["title"], g["content"], g["source"], g["tags"],
+             [round(x, 4) for x in embedding.embed(g["title"] + " " + g["content"] + " " + g["tags"])]]
+            for g in GUIDANCE]
+
+
+GUIDANCE_KOLONLAR = ["id", "title", "content", "source", "tags", "embedding"]
+
+
+def load_guidance(yenile: bool = False) -> int:
+    """Tablo bossa (ya da yenile=True ise) rehber metinlerini embedding ile ekler; eklenen sayiyi dondurur."""
+    if yenile:
+        db.execute("DELETE FROM guidance")
+    elif db.one("SELECT id FROM guidance LIMIT 1"):
         return 0
-    for g in GUIDANCE:
-        db.insert("guidance", {**g, "embedding": embedding.embed(g["title"] + " " + g["content"] + " " + g["tags"])})
-    return len(GUIDANCE)
+    return toplu_ekle("guidance", GUIDANCE_KOLONLAR, guidance_satirlari())

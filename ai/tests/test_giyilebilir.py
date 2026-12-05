@@ -3,9 +3,10 @@ from datetime import datetime, timedelta
 
 from myosa.common import db
 from myosa.mcp_servers.giyilebilir import server as srv
+from tests.conftest import PATIENT_ID
 from tests.helpers import call, stdio_server
 
-PID = "p-ayse"
+PID = PATIENT_ID
 NOW = datetime.fromisoformat("2026-12-05T16:45:00")
 
 
@@ -25,7 +26,7 @@ def test_heart_rate():
     seed()
     r = srv.get_heart_rate(60)
     assert r["ok"] and r["olcum_sayisi"] == 3 and r["ortalama"] == 100
-    assert r["yukselme"] > 20 and r["durum"] == "yuksek"
+    assert r["yukselme"] > 20 and r["durum"] == "yuksek" and r["kaynak"] == "simulasyon"
 
 
 def test_heart_rate_bos():
@@ -35,10 +36,11 @@ def test_heart_rate_bos():
 def test_summary_sleep_activity():
     seed()
     s = srv.get_vitals_summary()
-    assert s["nabiz_min"] == 66 and s["nabiz_maks"] == 105 and s["adim"] == 620
+    assert s["nabiz_min"] == 66 and s["nabiz_maks"] == 105 and s["adim"] == 620 and s["kaynak"] == "simulasyon"
     sl = srv.get_sleep()
     assert sl["uyku_dk"] == 360 and sl["uyanma"] == 3 and sl["uyku_saat"] == 6.0
     a = srv.get_activity()
+    assert a["kaynak"] == sl["kaynak"] == "simulasyon"
     assert a["toplam"] == 620 and {"saat": 9, "adim": 500} in a["saatlik"]
     assert srv.get_sleep("2020-01-01")["error"] == "insufficient_data"
 

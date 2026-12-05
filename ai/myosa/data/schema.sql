@@ -1,22 +1,13 @@
--- Myosa: yapay zeka tarafina ait tablolar.
--- SQLite ve Postgres (Supabase) ile uyumlu, sade tipler kullanilir.
--- Kimlikler TEXT (uuid), zamanlar ISO-8601 TEXT, JSON alanlar TEXT.
--- Giris/kullanici tablolari backend ekibindedir; burada sadece patients.id'ye baglanilir.
+-- Myosa: yapay zeka servisine ait IC tablolar (SQLite sozdizimi).
+-- Postgres karsiligi: supabase/migrations/20261205180000_ai_sema.sql (ai semasi). Ikisi ayni kolonlara sahip olmali.
+-- Kimlikler TEXT (uuid dizgesi), zamanlar ISO-8601 TEXT, JSON alanlar TEXT.
+--
+-- Ortak veri (hasta, ilac, konum, bildirim, rapor, takvim...) BURADA DEGIL:
+-- Supabase'de public tablolardir, SQLite'ta ortak_sqlite.sql aynasidir; erisim myosa/common/kaynak.py uzerinden.
+-- Ortak veriye tasinan eski tablolar: patients, medications, medication_logs, locations,
+-- notifications, reports, routines, places.
 
-CREATE TABLE IF NOT EXISTS patients (
-    id TEXT PRIMARY KEY,
-    pseudonym TEXT NOT NULL,          -- modele giden takma ad (or. "A.T.")
-    display_name TEXT NOT NULL,       -- ekranda gorunen ad (modele gitmez)
-    birth_year INTEGER,
-    profile TEXT,                     -- JSON: meslek, sevdigi seyler vb.
-    home_lat REAL,
-    home_lon REAL,
-    home_address TEXT,
-    safe_radius_m REAL DEFAULT 300,
-    created_at TEXT
-);
-
--- Hafiza graph'i: kisiler, yerler, anilar
+-- Hafiza graph'i: kisiler, anilar
 CREATE TABLE IF NOT EXISTS persons (
     id TEXT PRIMARY KEY,
     patient_id TEXT NOT NULL,
@@ -25,14 +16,9 @@ CREATE TABLE IF NOT EXISTS persons (
     description TEXT,
     photo_ref TEXT,
     status TEXT DEFAULT 'approved',   -- approved | pending
-    created_at TEXT
-);
-
-CREATE TABLE IF NOT EXISTS places (
-    id TEXT PRIMARY KEY,
-    patient_id TEXT NOT NULL,
-    name TEXT NOT NULL,
-    description TEXT,
+    source TEXT DEFAULT 'hasta',      -- profil (hastalar.profil'den) | hasta (sohbette ogrenildi)
+    deceased INTEGER DEFAULT 0,       -- 1: vefat etmis yakin
+    note TEXT,
     created_at TEXT
 );
 
@@ -42,14 +28,14 @@ CREATE TABLE IF NOT EXISTS memories (
     kind TEXT NOT NULL DEFAULT 'event',   -- event | fact | preference
     content TEXT NOT NULL,
     person_id TEXT,
-    place_id TEXT,
+    place_name TEXT,                       -- yer artik ayri tablo degil, serbest ad
     occurred_at TEXT,
     status TEXT NOT NULL DEFAULT 'pending', -- pending | approved | rejected | conflict | superseded
     source TEXT NOT NULL,                  -- patient | family | system
     conflict_with TEXT,                    -- celisen onayli kaydin id'si
     created_by_agent TEXT,
     conversation_id TEXT,
-    embedding TEXT,                        -- JSON float listesi (Supabase'te pgvector)
+    embedding TEXT,                        -- JSON float listesi
     created_at TEXT,
     reviewed_at TEXT,
     reviewed_by TEXT,
@@ -67,37 +53,6 @@ CREATE TABLE IF NOT EXISTS recall_events (
     conversation_id TEXT
 );
 
--- Bakim: ilac, rutin, gozlem
-CREATE TABLE IF NOT EXISTS medications (
-    id TEXT PRIMARY KEY,
-    patient_id TEXT NOT NULL,
-    name TEXT NOT NULL,
-    dose TEXT,
-    times TEXT NOT NULL,                   -- JSON: ["09:00","21:00"]
-    window_minutes INTEGER DEFAULT 120,    -- dozun gecerli sayildigi pencere
-    active INTEGER DEFAULT 1
-);
-
-CREATE TABLE IF NOT EXISTS medication_logs (
-    id TEXT PRIMARY KEY,
-    patient_id TEXT NOT NULL,
-    medication_id TEXT NOT NULL,
-    scheduled_time TEXT NOT NULL,          -- "09:00"
-    date TEXT NOT NULL,                    -- "2026-12-05"
-    taken_at TEXT NOT NULL,
-    source TEXT                            -- patient | family | agent
-);
-
-CREATE TABLE IF NOT EXISTS routines (
-    id TEXT PRIMARY KEY,
-    patient_id TEXT NOT NULL,
-    title TEXT NOT NULL,
-    time TEXT NOT NULL,                    -- "08:00"
-    duration_minutes INTEGER DEFAULT 30,
-    flexible INTEGER DEFAULT 0,            -- 1: aksam penceresinden kaydirilabilir
-    kind TEXT                              -- meal | walk | water | call | activity | sleep
-);
-
 CREATE TABLE IF NOT EXISTS observations (
     id TEXT PRIMARY KEY,
     patient_id TEXT NOT NULL,
@@ -108,7 +63,7 @@ CREATE TABLE IF NOT EXISTS observations (
     source TEXT                            -- family | agent | sensor
 );
 
--- Giyilebilir saat ve konum
+-- Giyilebilir saat
 CREATE TABLE IF NOT EXISTS vitals (
     id TEXT PRIMARY KEY,
     patient_id TEXT NOT NULL,
@@ -123,27 +78,6 @@ CREATE TABLE IF NOT EXISTS sleep_sessions (
     date TEXT NOT NULL,
     minutes INTEGER,
     awakenings INTEGER
-);
-
-CREATE TABLE IF NOT EXISTS locations (
-    id TEXT PRIMARY KEY,
-    patient_id TEXT NOT NULL,
-    ts TEXT NOT NULL,
-    lat REAL NOT NULL,
-    lon REAL NOT NULL,
-    label TEXT
-);
-
--- Bildirim ve hatirlatma
-CREATE TABLE IF NOT EXISTS notifications (
-    id TEXT PRIMARY KEY,
-    patient_id TEXT NOT NULL,
-    ts TEXT NOT NULL,
-    audience TEXT NOT NULL,                -- patient | family
-    level TEXT NOT NULL,                   -- info | warning | emergency
-    message TEXT NOT NULL,
-    sent_by TEXT NOT NULL,                 -- agent rolu veya 'kural'
-    status TEXT DEFAULT 'sent'             -- sent | suppressed
 );
 
 CREATE TABLE IF NOT EXISTS reminders (
@@ -185,17 +119,6 @@ CREATE TABLE IF NOT EXISTS guidance (
     embedding TEXT
 );
 
--- Raporlar
-CREATE TABLE IF NOT EXISTS reports (
-    id TEXT PRIMARY KEY,
-    patient_id TEXT NOT NULL,
-    kind TEXT NOT NULL,                    -- daily_family | weekly | doctor
-    period_start TEXT,
-    period_end TEXT,
-    content TEXT NOT NULL,                 -- JSON
-    created_at TEXT
-);
-
 -- Sohbet gecmisi
 CREATE TABLE IF NOT EXISTS messages (
     id TEXT PRIMARY KEY,
@@ -206,7 +129,15 @@ CREATE TABLE IF NOT EXISTS messages (
     text TEXT NOT NULL
 );
 
--- Arastirma onayi (KVKK acik riza)
+-- Arastirma: sentetik kohort (hastalar tablosunda olmayan hastalar) ve onay (KVKK acik riza)
+CREATE TABLE IF NOT EXISTS cohort_patients (
+    id TEXT PRIMARY KEY,
+    pseudonym TEXT NOT NULL,
+    birth_year INTEGER,
+    profile TEXT,                          -- JSON
+    created_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS research_consent (
     patient_id TEXT PRIMARY KEY,
     consent INTEGER NOT NULL DEFAULT 0,
@@ -225,9 +156,14 @@ CREATE TABLE IF NOT EXISTS audit_log (
     details TEXT
 );
 
+CREATE INDEX IF NOT EXISTS idx_persons_patient ON persons(patient_id);
 CREATE INDEX IF NOT EXISTS idx_memories_patient ON memories(patient_id, status);
 CREATE INDEX IF NOT EXISTS idx_recall_patient ON recall_events(patient_id, ts);
 CREATE INDEX IF NOT EXISTS idx_obs_patient ON observations(patient_id, ts);
 CREATE INDEX IF NOT EXISTS idx_vitals_patient ON vitals(patient_id, ts);
-CREATE INDEX IF NOT EXISTS idx_loc_patient ON locations(patient_id, ts);
-CREATE INDEX IF NOT EXISTS idx_medlog_patient ON medication_logs(patient_id, date);
+CREATE INDEX IF NOT EXISTS idx_sleep_patient ON sleep_sessions(patient_id, date);
+CREATE INDEX IF NOT EXISTS idx_reminders_patient ON reminders(patient_id, scheduled_for);
+CREATE INDEX IF NOT EXISTS idx_strategies_patient ON strategies(patient_id);
+CREATE INDEX IF NOT EXISTS idx_outcomes_patient ON strategy_outcomes(patient_id, ts);
+CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(patient_id, conversation_id, ts);
+CREATE INDEX IF NOT EXISTS idx_audit_patient ON audit_log(patient_id, ts);
