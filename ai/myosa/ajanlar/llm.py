@@ -1,7 +1,9 @@
-"""Model olusturma. Gercek LLM: Meta Muse Glimmer 30B (Together AI, OpenAI uyumlu Chat Completions).
+"""Model olusturma. Gercek LLM: Meta Muse Glimmer 30B, OpenRouter uzerinden (OpenAI uyumlu Chat Completions).
 LLM_BASE_URL sahte LLM'i (fake_llm) gosteriyorsa ayni yol kullanilir.
 
-REFAKAT_REASONING_EFFORT: varsayilan 'low'; saglayici bilinmeyen parametreyi reddederse '' (bos) yapin.
+REFAKAT_REASONING_EFFORT: varsayilan 'low'. Glimmer'da dusunme kapatilamaz (OpenRouter: mandatory, en dusuk 'low',
+saglayici varsayilani 'medium'); dusunme her model cagrisina gecikme ekledigi icin acikca en dusuge cekilir.
+Saglayici parametreyi reddederse '' (bos) yapin.
 """
 import os
 
@@ -29,6 +31,6 @@ def get_model() -> OpenAIChatCompletionsModel:
         base_url=config.LLM_BASE_URL,
         api_key=config.LLM_API_KEY or "yok",   # sahte LLM anahtar istemez
         max_retries=1,
-        timeout=float(os.environ.get("LLM_TIMEOUT", "90")),
+        timeout=float(os.environ.get("LLM_TIMEOUT", "30")),
     )
     return OpenAIChatCompletionsModel(model=config.LLM_MODEL, openai_client=client)
