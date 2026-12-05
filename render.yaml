@@ -1,0 +1,40 @@
+# Render Blueprint: Myosa'nın Supabase dışındaki iki servisi (ücretsiz plan).
+# Ücretsiz servis 15 dakika istek almazsa uyur, ilk istekte yaklaşık bir dakikada uyanır;
+# uygulama oturum açılınca servisi kendisi uyandırır. Hesap başına ayda 750 saat vardır,
+# uyuyan servis saat harcamaz. Gizli değerler panelden girilir, repoya yazılmaz.
+services:
+  # Gerçek AI servisi (ai/, Çiğdem). docs/ARCHITECTURE.md §5 sözleşmesini sunar.
+  - type: web
+    name: myosa-ai
+    runtime: python
+    plan: free
+    rootDir: ai
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn myosa.service.app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: LLM_API_KEY
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+      # /events isteklerindeki X-Myosa-Secret; private.ayarlar'daki ai_shared_secret ile aynı olmalı.
+      - key: MYOSA_SHARED_SECRET
+        sync: false
+
+  # Sahte AI (scripts/mock_ai/): gerçek servis hazır olana kadar ya da o çökerse yedek.
+  # Bağımlılığı yok; yalnızca Python standart kütüphanesi.
+  - type: web
+    name: myosa-mock-ai
+    runtime: python
+    plan: free
+    rootDir: scripts/mock_ai
+    buildCommand: "true"
+    startCommand: python3 server.py
+    healthCheckPath: /
+    envVars:
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
