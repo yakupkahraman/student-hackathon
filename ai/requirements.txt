@@ -1,0 +1,8 @@
+mcp[cli]>=2.3
+openai-agents>=0.26
+fastapi>=0.165
+uvicorn
+httpx
+pydantic>=2
+pytest
+pytest-asyncio
