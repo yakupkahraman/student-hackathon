@@ -1,8 +1,9 @@
-"""Model olusturma. Gercek LLM: OpenRouter uzerinden (OpenAI uyumlu Chat Completions), varsayilan Claude Haiku.
+"""Model olusturma. Gercek LLM: Meta Muse Glimmer 30B, OpenRouter uzerinden (OpenAI uyumlu Chat Completions).
 LLM_BASE_URL sahte LLM'i (fake_llm) gosteriyorsa ayni yol kullanilir.
 
-REFAKAT_REASONING_EFFORT: varsayilan bos (dusunme kapali). Dusunme her model cagrisina gecikme ekler ve hasta ajani bir cevapta birkac kez cagirir;
-hasta kisa ve hizli cevap bekler. Gerekirse 'low' verilebilir.
+REFAKAT_REASONING_EFFORT: varsayilan 'low'. Glimmer'da dusunme kapatilamaz (OpenRouter: mandatory, en dusuk 'low',
+saglayici varsayilani 'medium'); dusunme her model cagrisina gecikme ekledigi icin acikca en dusuge cekilir.
+Saglayici parametreyi reddederse '' (bos) yapin.
 """
 import os
 
@@ -15,7 +16,7 @@ set_tracing_disabled(True)
 
 
 def reasoning_effort() -> str | None:
-    v = os.environ.get("REFAKAT_REASONING_EFFORT", "")
+    v = os.environ.get("REFAKAT_REASONING_EFFORT", "low")
     return v or None
 
 

@@ -24,7 +24,7 @@ Myosa teşhis koymaz ve tıbbi cihaz değildir. Yaptığı iş değişimi izleme
  │   └─ Refakatçi rolü                   │          │  ├─ Ajanlar                  │
  │                                       │          │  ├─ MCP sunucuları           │
  │ Supabase                              │          │  ├─ Takma ad katmanı         │
- │   ├─ Postgres + pgvector + RLS        │─/events─▶│  └─ Claude Haiku bağlantısı  │
+ │   ├─ Postgres + pgvector + RLS        │─/events─▶│  └─ Muse Glimmer bağlantısı  │
  │   ├─ Auth, Storage, Realtime          │          └──────────────┬───────────────┘
  │   ├─ Kural motoru (SQL fonksiyonları) │                         │
  │   ├─ Zamanlayıcı (pg_cron)            │◀── tablolara yazar ─────┘
@@ -45,7 +45,7 @@ Ayrıntılar için `docs/ARCHITECTURE.md` (mobil + backend; şimdilik repoda de�
 | Mobil | Flutter (Android öncelikli), Riverpod 3, go_router, cihazda STT/TTS (`tr_TR`), flutter_map + OpenStreetMap |
 | Backend | Supabase: Postgres, pgvector, RLS, Auth, Storage, Realtime, `pg_cron`, `pg_net`, Edge Functions |
 | Bildirim | Supabase Realtime + `flutter_local_notifications` (FCM yok) |
-| Yapay zekâ | Python, FastAPI, OpenAI Agents SDK, MCP sunucuları, Claude Haiku 5.5 (OpenRouter üzerinden) |
+| Yapay zekâ | Python, FastAPI, OpenAI Agents SDK, MCP sunucuları, Meta Muse Glimmer 30B (OpenRouter üzerinden) |
 
 ## Repo yapısı
 
