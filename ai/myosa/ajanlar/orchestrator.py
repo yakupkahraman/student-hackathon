@@ -107,7 +107,9 @@ async def run_agent(role: str, patient_id: str, user_input: Any, conversation_id
         istem = await asyncio.to_thread(_istem, role)
         async with mcp_pool.arac_ortami(role, patient_id, conversation_id) as (servers, tools):
             agent = Agent(name=role, instructions=istem, model=llm.get_model(),
-                          model_settings=llm.get_model_settings(), mcp_servers=servers, tools=tools)
+                          model_settings=llm.get_model_settings(
+                              llm.SOHBET_SICAKLIGI if role == "hasta" else 0.2),
+                          mcp_servers=servers, tools=tools)
             return await Runner.run(agent, user_input, max_turns=MAX_TURNS)
 
 

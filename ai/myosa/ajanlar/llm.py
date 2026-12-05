@@ -20,10 +20,15 @@ def reasoning_effort() -> str | None:
     return v or None
 
 
-def get_model_settings() -> ModelSettings:
+def get_model_settings(temperature: float = 0.2) -> ModelSettings:
     eff = reasoning_effort()
     extra = {"reasoning_effort": eff} if eff else None
-    return ModelSettings(temperature=0.2, extra_args=extra)
+    return ModelSettings(temperature=temperature, extra_args=extra)
+
+
+# Hastayla sohbet canli ve cesitli olmali; 0.2'de model her cevapta ayni teselli kalibina dusuyordu.
+# Diger ajanlar (yonlendirme, cikarim, rapor) tutarli JSON/ozet uretsin diye dusuk kalir.
+SOHBET_SICAKLIGI = 0.8
 
 
 def get_model() -> OpenAIChatCompletionsModel:
