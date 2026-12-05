@@ -1,0 +1,331 @@
+{
+  "@@locale": "tr",
+  "appTitle": "Myosa",
+  "genericError": "Bir şey ters gitti. Tekrar deneyin.",
+  "loginTitle": "Hesabınızla giriş yapın",
+  "loginEmail": "E-posta",
+  "loginPassword": "Şifre",
+  "loginSubmit": "Giriş yap",
+  "loginError": "Giriş yapılamadı. E-posta ve şifreyi kontrol edin.",
+  "profileMissing": "Bu hesaba bağlı bir Myosa profili bulunamadı.",
+  "signOut": "Çıkış yap",
+  "noPatient": "Bu hesaba bağlı bir hasta bulunamadı.",
+  "add": "Ekle",
+  "save": "Kaydet",
+  "send": "Gönder",
+  "delete": "Sil",
+  "levelYellow": "Bilgi",
+  "levelOrange": "Dikkat",
+  "levelRed": "Acil",
+  "patientGreeting": "Merhaba {ad}! Bir şey sormak istersen Konuş düğmesine bas.",
+  "@patientGreeting": {
+    "placeholders": {
+      "ad": {
+        "type": "String"
+      }
+    }
+  },
+  "patientTalk": "Konuş",
+  "patientListening": "Dinliyorum",
+  "patientListeningHint": "Seni dinliyorum, konuşabilirsin.",
+  "patientThinking": "Bir bakayım…",
+  "patientThinkingFiller": "Hmm, bir bakayım…",
+  "patientAiError": "Şu an cevap veremiyorum. {kisi} arayalım mı?",
+  "@patientAiError": {
+    "placeholders": {
+      "kisi": {
+        "type": "String"
+      }
+    }
+  },
+  "patientAiErrorNoContact": "Şu an cevap veremiyorum. Biraz sonra tekrar deneyelim.",
+  "patientMicError": "Seni duyamadım. Mikrofon izni gerekiyor.",
+  "patientCall": "{kisi} ara",
+  "@patientCall": {
+    "placeholders": {
+      "kisi": {
+        "type": "String"
+      }
+    }
+  },
+  "patientFamily": "Yakınını",
+  "patientEmergency": "ACİL",
+  "patientEmergencyHold": "Acil yardım için düğmeyi 2 saniye basılı tut.",
+  "patientEmergencyStarted": "Yardım çağrıldı",
+  "patientAreYouOk": "İyi misin?",
+  "patientImOk": "İyiyim",
+  "patientNeedHelp": "Yardım lazım",
+  "patientHelpComing": "{kisi} haberdar edildi. Sakin ol, yanındayım.",
+  "@patientHelpComing": {
+    "placeholders": {
+      "kisi": {
+        "type": "String"
+      }
+    }
+  },
+  "patientHelpQuestion": "Yakınlarına ulaşamadım. Acil yardımı arayalım mı?",
+  "patientYesCall": "Evet, ara",
+  "patientNo": "Hayır, iyiyim",
+  "patientEmergencyIntro": "Telefonu açan kişiye şunu oku:",
+  "patientEmergencyScript": "Adım {ad}. Adresim {adres}.",
+  "@patientEmergencyScript": {
+    "placeholders": {
+      "ad": {
+        "type": "String"
+      },
+      "adres": {
+        "type": "String"
+      }
+    }
+  },
+  "patientEmergencyNoAddress": "kayıtlı değil",
+  "patientCallEmergency": "Acil yardımı ara ({numara})",
+  "@patientCallEmergency": {
+    "placeholders": {
+      "numara": {
+        "type": "String"
+      }
+    }
+  },
+  "patientMedDue": "{etiket} zamanı. İçtin mi?",
+  "@patientMedDue": {
+    "placeholders": {
+      "etiket": {
+        "type": "String"
+      }
+    }
+  },
+  "patientMedTaken": "İçtim",
+  "patientMedSaved": "Tamam, {etiket} kaydedildi. Teşekkürler.",
+  "@patientMedSaved": {
+    "placeholders": {
+      "etiket": {
+        "type": "String"
+      }
+    }
+  },
+  "patientMedAlreadyTaken": "{etiket} bugün zaten içildi (saat {saat}). Tekrar içmene gerek yok.",
+  "@patientMedAlreadyTaken": {
+    "placeholders": {
+      "etiket": {
+        "type": "String"
+      },
+      "saat": {
+        "type": "String"
+      }
+    }
+  },
+  "patientNoPlan": "Bugün başka plan yok.",
+  "patientNextPlan": "Sıradaki: {saat} {baslik}",
+  "@patientNextPlan": {
+    "placeholders": {
+      "saat": {
+        "type": "String"
+      },
+      "baslik": {
+        "type": "String"
+      }
+    }
+  },
+  "reminderMedTitle": "İlaç zamanı",
+  "reminderMedBody": "{etiket} zamanı geldi.",
+  "@reminderMedBody": {
+    "placeholders": {
+      "etiket": {
+        "type": "String"
+      }
+    }
+  },
+  "reminderPlanTitle": "Yaklaşan plan",
+  "reminderPlanBody": "{saat}: {baslik}",
+  "@reminderPlanBody": {
+    "placeholders": {
+      "saat": {
+        "type": "String"
+      },
+      "baslik": {
+        "type": "String"
+      }
+    }
+  },
+  "caregiverHomeTitle": "{ad} bugün",
+  "@caregiverHomeTitle": {
+    "placeholders": {
+      "ad": {
+        "type": "String"
+      }
+    }
+  },
+  "tabStatus": "Durum",
+  "tabAlerts": "Uyarılar",
+  "tabMap": "Harita",
+  "tabAsk": "Sor",
+  "tabMore": "Daha fazla",
+  "moreTimeline": "Zaman çizelgesi",
+  "moreCalendar": "Takvim",
+  "moreMedication": "İlaçlar",
+  "moreNotes": "Notlar",
+  "moreMessages": "Mesaj bırak",
+  "moreReports": "Raporlar",
+  "moreDemo": "Demo paneli",
+  "statusEmergencyActive": "Acil durum sürüyor",
+  "statusNoOpenAlerts": "Açık uyarı yok.",
+  "statusLocation": "Konum",
+  "statusUnknown": "Bilinmiyor",
+  "statusInZone": "Güvenli bölgede",
+  "statusOutOfZone": "Güvenli bölge dışında",
+  "statusLastSignal": "Telefondan son sinyal",
+  "statusBattery": "Pil",
+  "statusMedsToday": "Bugünkü ilaçlar",
+  "medEmpty": "Tanımlı ilaç saati yok.",
+  "medNotTaken": "Henüz teyit edilmedi",
+  "medTakenAt": "{saat} · {kaynak}",
+  "@medTakenAt": {
+    "placeholders": {
+      "saat": {
+        "type": "String"
+      },
+      "kaynak": {
+        "type": "String"
+      }
+    }
+  },
+  "medSourceCaregiver": "Refakatçi verdi",
+  "medSourceButton": "Düğmeyle teyit",
+  "medSourceVoice": "Sesle teyit",
+  "medGive": "Verdim",
+  "medAlreadyTaken": "Bu doz bugün zaten kaydedilmiş.",
+  "medNoDoseInfo": "Myosa ilaç adı ve doz tutmaz; yalnızca saatlerin teyit edilip edilmediğini izler.",
+  "medTakenShort": "Alındı · {saat}",
+  "@medTakenShort": {
+    "placeholders": {
+      "saat": {
+        "type": "String"
+      }
+    }
+  },
+  "medNotConfirmed": "Teyit edilmedi",
+  "justNow": "Az önce",
+  "minutesAgo": "{n} dk önce",
+  "@minutesAgo": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "hoursAgo": "{n} saat önce",
+  "@hoursAgo": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "alertsEmpty": "Henüz uyarı yok.",
+  "alertStatusNew": "Yeni",
+  "alertStatusSeen": "Görüldü",
+  "alertStatusTaken": "Üstlenildi",
+  "alertStatusResolved": "Çözüldü",
+  "alertDetailTitle": "Uyarı",
+  "alertSourceRule": "Kural",
+  "alertSourceAi": "Yapay zekâ",
+  "alertEvidence": "Kanıt",
+  "alertTakeOver": "Ben ilgileniyorum",
+  "alertTakenOverInfo": "Üstlendiniz. Diğer refakatçiler bilgilendirildi.",
+  "alertFeedbackTitle": "Bu uyarı doğru muydu?",
+  "alertCorrect": "Doğru uyarı",
+  "alertNormal": "Normaldi",
+  "alertNoteHint": "Not (isteğe bağlı)",
+  "alertFeedbackSaved": "Teşekkürler, kaydedildi.",
+  "mapNoLocation": "Henüz konum bilgisi yok.",
+  "chatEmpty": "{ad} hakkında soru sorun. Örneğin: Bugün nasıldı?",
+  "@chatEmpty": {
+    "placeholders": {
+      "ad": {
+        "type": "String"
+      }
+    }
+  },
+  "chatUnavailable": "Myosa şu an cevap veremiyor.",
+  "chatHint": "Bir soru yazın",
+  "timelineEmpty": "Henüz olay yok.",
+  "timelineAlert": "Uyarı",
+  "timelineTalk": "Konuşma",
+  "timelineZone": "Bölge değişimi",
+  "timelineMed": "İlaç",
+  "calendarEmpty": "Yaklaşan plan yok.",
+  "calendarTitleField": "Başlık",
+  "calendarPlaceField": "Yer (isteğe bağlı)",
+  "notesExplain": "Notlar Myosa'nın günlük düzeni anlamasına yardım eder.",
+  "notesEmpty": "Henüz not yok.",
+  "notesHint": "Örn. Salı günleri pazara gider.",
+  "messagesExplain": "Bıraktığınız mesajı Myosa uygun bir anda {ad} için sesli okur.",
+  "@messagesExplain": {
+    "placeholders": {
+      "ad": {
+        "type": "String"
+      }
+    }
+  },
+  "messagesEmpty": "Henüz mesaj yok.",
+  "messageDelivered": "İletildi · {zaman}",
+  "@messageDelivered": {
+    "placeholders": {
+      "zaman": {
+        "type": "String"
+      }
+    }
+  },
+  "messagePending": "İletilmeyi bekliyor",
+  "messagesHint": "Mesajınızı yazın",
+  "reportCreate": "Şimdi oluştur",
+  "reportsEmpty": "Henüz rapor yok.",
+  "reportDisclaimer": "Bu bir gözlem raporudur, tıbbi değerlendirme değildir. Endişeniz varsa doktorunuza danışın.",
+  "reportEvening": "Akşam raporu",
+  "reportWeekly": "Doktor için gözlem özeti",
+  "reportAlerts": "Uyarılar",
+  "reportAlertCount": "× {adet}",
+  "@reportAlertCount": {"placeholders": {"adet": {"type": "int"}}},
+  "reportSuggestions": "Öneriler",
+  "demoDone": "Tamam",
+  "demoClock": "Simüle saat: {zaman}",
+  "@demoClock": {
+    "placeholders": {
+      "zaman": {
+        "type": "String"
+      }
+    }
+  },
+  "demoOffset": "Gerçek saatten {dk} dk ileri",
+  "@demoOffset": {
+    "placeholders": {
+      "dk": {
+        "type": "int"
+      }
+    }
+  },
+  "demoLocation": "Konumu taşı",
+  "demoHome": "Ev",
+  "demoMarket": "Çarşı",
+  "demoNear": "Bölge dışı (yakın)",
+  "demoFar": "Uzak",
+  "demoTime": "Saati ileri al",
+  "demoForward": "+{dk} dk",
+  "@demoForward": {
+    "placeholders": {
+      "dk": {
+        "type": "int"
+      }
+    }
+  },
+  "demoScenarios": "Senaryolar",
+  "demoScMed": "İlaç saati geldi",
+  "demoScSilent": "Telefon sessiz kaldı",
+  "demoScBattery": "Pil düşük",
+  "demoScInvite": "Sohbet daveti",
+  "demoScEmergency": "Acil zincirini ilerlet",
+  "demoScReport": "Akşam raporu",
+  "demoReset": "Demoyu sıfırla",
+  "mapAttribution": "Esri, HERE, Garmin, © OpenStreetMap"
+}
