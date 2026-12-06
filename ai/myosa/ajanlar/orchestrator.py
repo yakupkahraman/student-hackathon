@@ -26,6 +26,13 @@ VARSAYILAN_HASTA = "Seni dinliyorum."
 YEDEK_CEVAP = "Şu an sana tam cevap veremiyorum. İstersen yakınlarını arayabilirim."
 YEDEK_REFAKATCI = "Şu an yanıt üretemedim."
 _TANI_DILI = re.compile(r"\b(teshis|tarama|tedavi)\w*")
+# Glimmer bazen araci gercekten cagirmak yerine cagri bicimini duz metin olarak yaziyor
+# ("<x:invoke>", "function_calls", "parameter name="). Bu metin kullaniciya asla gitmemeli.
+_ARAC_SIZINTISI = re.compile(r"</?\w*:?(invoke|function_calls?|parameter|tool_call)\b|parameter name=", re.I)
+
+
+def arac_sizintisi_mi(metin: str) -> bool:
+    return bool(_ARAC_SIZINTISI.search(metin or ""))
 
 
 # ------------------------------------------------------------------ yardimcilar
@@ -67,8 +74,9 @@ def store_message(patient_id: str, conversation_id: str, speaker: str, text: str
 def history(patient_id: str, conversation_id: str, limit: int = 6) -> list[dict]:
     rows = db.query("SELECT speaker, text FROM messages WHERE patient_id=? AND conversation_id=? "
                     "ORDER BY ts DESC, id DESC LIMIT ?", (patient_id, conversation_id, limit))
+    # Sizdirilmis arac metni baglama geri verilirse model ayni bicimi tekrarliyor.
     return [{"role": "assistant" if r["speaker"] == "assistant" else "user", "content": r["text"]}
-            for r in reversed(rows)]
+            for r in reversed(rows) if not arac_sizintisi_mi(r["text"])]
 
 
 def profil_bilgisi(h: dict | None = None) -> dict:
@@ -111,6 +119,16 @@ async def run_agent(role: str, patient_id: str, user_input: Any, conversation_id
                               llm.SOHBET_SICAKLIGI if role == "hasta" else 0.2),
                           mcp_servers=servers, tools=tools)
             return await Runner.run(agent, user_input, max_turns=MAX_TURNS)
+
+
+async def run_sohbet_ajani(role: str, patient_id: str, user_input: Any, conversation_id: str | None) -> Any:
+    """Sohbet ajani; cevap arac sizintisiysa bir kez daha dener. Yine sizarsa ValueError (yedek cevaba duser)."""
+    for _ in range(2):
+        res = await run_agent(role, patient_id, user_input, conversation_id)
+        if not arac_sizintisi_mi(str(res.final_output or "")):
+            return res
+        log.warning("%s ajani arac cagrisini metin olarak yazdi; yeniden deneniyor", role)
+    raise ValueError("arac cagrisi metin olarak sizdi")
 
 
 def _kritik_hata(e: Exception) -> bool:
@@ -206,7 +224,7 @@ async def _hasta_sohbeti(patient_id: str, metin: str, konusma_id: str) -> tuple[
         # Cikarim ajani hastanin cevabina katki vermez; paralel baslar ama cevap onu beklemez.
         cikarim = asyncio.create_task(run_agent("cikarim", patient_id, metin, konusma_id))
         try:
-            ana = await run_agent("hasta", patient_id, girdi, konusma_id)
+            ana = await run_sohbet_ajani("hasta", patient_id, girdi, konusma_id)
             cevap = str(ana.final_output or "").strip() or VARSAYILAN_HASTA
             calls = tool_calls_of(ana)
         except Exception as e:
@@ -251,7 +269,8 @@ async def _refakatci_sohbeti(patient_id: str, metin: str, konusma_id: str) -> tu
     gecmis = await asyncio.to_thread(history, patient_id, konusma_id)
     calls: list[str] = []
     try:
-        res = await run_agent("bakim_veren", patient_id, gecmis + [{"role": "user", "content": metin}], konusma_id)
+        res = await run_sohbet_ajani("bakim_veren", patient_id, gecmis + [{"role": "user", "content": metin}],
+                                      konusma_id)
         cevap = str(res.final_output or "").strip() or YEDEK_REFAKATCI
         calls = tool_calls_of(res)
     except Exception as e:
