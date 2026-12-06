@@ -65,6 +65,7 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -134,3 +135,14 @@ flutter:
           weight: 600
         - asset: assets/fonts/inter/Inter-Bold.otf
           weight: 700
+
+# Uygulama ve bildirim ikonu Myosa logosundan üretilir: dart run flutter_launcher_icons
+flutter_launcher_icons:
+  android: "ic_launcher"
+  ios: true
+  image_path: "assets/icon/icon.png"
+  adaptive_icon_background: "#F6EFE3"
+  adaptive_icon_foreground: "assets/icon/icon_fg.png"
+  adaptive_icon_foreground_inset: 0
+  remove_alpha_ios: true
+  background_color_ios: "#F6EFE3"

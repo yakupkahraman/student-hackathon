@@ -28,7 +28,7 @@ class LocalNotificationService {
     tz.setLocalLocation(tz.getLocation(saatDilimi));
     await _plugin.initialize(
       settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        android: AndroidInitializationSettings('@drawable/ic_stat_myosa'),
         // İzin açılışta değil, izinIste() ile rol seçildikten sonra istenir.
         iOS: DarwinInitializationSettings(
           requestAlertPermission: false,
