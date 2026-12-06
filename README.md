@@ -64,7 +64,7 @@ Ayrıntılar için `docs/ARCHITECTURE.md` (mobil + backend; şimdilik repoda de�
 └─ scripts/      → sahte AI servisi (scripts/mock_ai)
 ```
 
-<!-- TODO: contracts/openapi.yaml (/chat ve /events sözleşmesi) eklenecek. -->
+AI servisinin uç noktaları (`/chat`, `/events`) [ai/docs/api.md](ai/docs/api.md) içinde anlatılır.
 
 ## Çalıştırma
 
