@@ -71,6 +71,14 @@ def get_today_schedule() -> dict:
     return ok(date=session.today(), items=items)
 
 
+def _soru_gibi(metin: str) -> bool:
+    """Konusma yaziya dokulurken soru isareti dusebilir; son sozcuk soru eki mi diye de bakilir."""
+    if "?" in metin:
+        return True
+    sozler = metin.lower().split()
+    return bool(sozler) and re.fullmatch(r"m[ıiuü]\w*", sozler[-1].strip(".,!")) is not None
+
+
 @srv.tool()
 def get_current_activity() -> dict:
     """Şu an yapılması gerekeni ve sıradakini verir; son söylenen eylemi de ekler ("Ne yapıyordum?")."""
@@ -94,12 +102,17 @@ def get_current_activity() -> dict:
             current = {"title": a["title"], "time": a["time"], "kind": a["kind"], "ends_at": end.strftime("%H:%M")}
         elif start > now and nxt is None:
             nxt = {"title": a["title"], "time": a["time"], "kind": a["kind"]}
+    # Hastanin kendi sozu de verilir: Myosa olgu degil beyan dili kullanir ("...soylemistin").
+    # Kural tabanli eylem ozeti yalniz gecmis zamani yakalar; "eczaneye gidecegim" gibi planlar
+    # ozetsiz kalabildigi icin eylemli kayit yoksa soru olmayan, "tamam"dan uzun son soz kullanilir.
+    kayitlar = list(reversed(kaynak.bugunku_kayitlar()))
+    secilen = next((k for k in kayitlar if (k.get("yapilandirilmis") or {}).get("eylem")), None) or next(
+        (k for k in kayitlar if len((k.get("transkript") or "").split()) >= 3 and not _soru_gibi(k["transkript"])), None)
     son_eylem = None
-    for k in reversed(kaynak.bugunku_kayitlar()):
-        eylem = (k.get("yapilandirilmis") or {}).get("eylem")
-        if eylem:
-            son_eylem = {"eylem": eylem, "zaman": (k["zaman"] or "")[11:16]}
-            break
+    if secilen:
+        son_eylem = {"eylem": (secilen.get("yapilandirilmis") or {}).get("eylem"),
+                     "soz": (secilen.get("transkript") or "").strip() or None,
+                     "zaman": (secilen["zaman"] or "")[11:16]}
     return ok(now=now.strftime("%H:%M"), current=current, next=nxt, son_eylem=son_eylem)
 
 

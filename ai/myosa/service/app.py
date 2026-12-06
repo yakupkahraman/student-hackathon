@@ -22,6 +22,14 @@ from myosa.service import olaylar, scheduler
 
 log = logging.getLogger("myosa.servis")
 
+# Kok logger WARNING'de; myosa'nin INFO satirlari (or. sohbet sureleri) Render loglarina dussun diye.
+_myosa_log = logging.getLogger("myosa")
+if not _myosa_log.handlers:
+    _h = logging.StreamHandler()
+    _h.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
+    _myosa_log.addHandler(_h)
+    _myosa_log.setLevel(logging.INFO)
+
 
 # ------------------------------------------------------------------ modeller
 class ChatIstek(BaseModel):
