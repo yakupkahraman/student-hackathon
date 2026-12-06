@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../config/constants.dart';
 import '../../../../domain/use_cases/patient_runtime.dart';
-import '../../../../utils/turkce.dart';
 import '../../../core/l10n/app_localizations.dart';
 import '../../../core/theme/myosa_icons.dart';
 import '../../../core/theme/tokens.dart';
@@ -25,7 +24,6 @@ class PatientHomeScreen extends ConsumerWidget {
     ref.watch(patientRuntimeProvider);
     final durum = ref.watch(patientHomeStateProvider);
     final vm = ref.read(patientHomeViewModelProvider.notifier);
-    final l10n = AppLocalizations.of(context);
 
     return Scaffold(
       body: SafeArea(
@@ -40,16 +38,6 @@ class PatientHomeScreen extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _Baslik(
-                cagri: l10n.patientCall(
-                  belirtmeHali(durum.refakatci?.kisaAd ?? l10n.patientFamily),
-                ),
-                onAra: durum.refakatci?.telefon == null
-                    ? null
-                    : () async {
-                        if (!await vm.refakatciyiAra() && context.mounted) {
-                          hataGoster(context);
-                        }
-                      },
                 onAcil: () async {
                   if (!await vm.acilBaslat() && context.mounted) {
                     hataGoster(context);
@@ -71,17 +59,11 @@ class PatientHomeScreen extends ConsumerWidget {
   }
 }
 
-/// Sohbet uygulamalarındaki gibi üst çubuk: marka solda, yakını arama ve acil sağda.
+/// Sohbet uygulamalarındaki gibi üst çubuk: marka solda, acil sağda.
 /// Saat ve tarih sohbetten dikkati çalıyordu; acil her an görünür kalır.
 class _Baslik extends ConsumerWidget {
-  const _Baslik({
-    required this.cagri,
-    required this.onAra,
-    required this.onAcil,
-  });
+  const _Baslik({required this.onAcil});
 
-  final String cagri;
-  final VoidCallback? onAra;
   final VoidCallback onAcil;
 
   @override
@@ -122,21 +104,6 @@ class _Baslik extends ConsumerWidget {
             ),
           ),
           const Spacer(),
-          Tooltip(
-            message: cagri,
-            child: OutlinedButton(
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.square(MyosaSizes.baslikButon),
-                padding: EdgeInsets.zero,
-              ),
-              onPressed: onAra,
-              child: Semantics(
-                label: cagri,
-                child: const MyosaIkon(MyosaIcons.ara, size: MyosaSizes.ikon),
-              ),
-            ),
-          ),
-          const SizedBox(width: MyosaSpacing.sm),
           _AcilDugmesi(
             etiket: l10n.patientEmergency,
             ipucu: l10n.patientEmergencyHold,
