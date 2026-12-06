@@ -45,7 +45,7 @@ Ayrıntılar için `docs/ARCHITECTURE.md` (mobil + backend; şimdilik repoda de�
 | Mobil | Flutter (Android öncelikli), Riverpod 3, go_router, cihazda STT/TTS (`tr_TR`), flutter_map + OpenStreetMap |
 | Backend | Supabase: Postgres, pgvector, RLS, Auth, Storage, Realtime, `pg_cron`, `pg_net`, Edge Functions |
 | Bildirim | Supabase Realtime + `flutter_local_notifications` (FCM yok) |
-| Yapay zekâ | Python, FastAPI, OpenAI Agents SDK, MCP sunucuları, Meta Muse Glimmer 30B (Together AI üzerinden) |
+| Yapay zekâ | Python, FastAPI, OpenAI Agents SDK, MCP sunucuları, Meta Muse Glimmer 30B (OpenRouter üzerinden) |
 
 ## Repo yapısı
 
