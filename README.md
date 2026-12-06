@@ -6,9 +6,9 @@
 
 Myosa, hastayla gün boyu sabırla konuşan bir mobil uygulamadır. Hastanın anlattıklarından kişisel bir hafıza oluşturur, konumunu ve takvimini bu bağlamla birlikte yorumlar. Hastanın yakını (refakatçi) aynı uygulamayı ikinci bir rolle kullanır ve yalnızca gerçek bir risk olduğunda, kanıtıyla birlikte bildirim alır.
 
-- **Hasta için:** "Ben ne yapıyordum?", "İlacımı içtim mi?" gibi tekrar eden sorulara her seferinde sakin bir cevap verir. Refakatçinin bıraktığı mesajları iletir. Akşam saatlerinde (gün batımı) daha sakin konuşur.
-- **Refakatçi için:** Günün tek bakışta özeti, kanıtlı uyarılar, akşam raporu ve "Annem bugün nasıldı?" diye sorulabilen bir asistan.
-- **Gizli takip yoktur.** Hasta kendi hafızasının sahibidir ve konumunun paylaşıldığını görür. Her veri türü için ayrı onay alınır.
+- **Hasta için:** "Ben ne yapıyordum?", "İlacımı içtim mi?" gibi tekrar eden sorulara her seferinde sakin bir cevap verir. Refakatçinin bıraktığı mesajları iletir.
+- **Refakatçi için:** Günün tek bakışta özeti, kanıtlı uyarılar, gün batımı öncesi hatırlatma, akşam raporu ve "Annem bugün nasıldı?" diye sorulabilen bir asistan.
+- **Gizlilik:** Ham ses kaydı saklanmaz. Model hastanın adını değil takma adını görür. Hastanın anlattığı yeni bilgiler aile onaylayana kadar "beklemede" kalır.
 
 Myosa teşhis koymaz ve tıbbi cihaz değildir. Yaptığı iş değişimi izlemek ve gözlem raporu hazırlamaktır.
 
@@ -28,15 +28,14 @@ Myosa teşhis koymaz ve tıbbi cihaz değildir. Yaptığı iş değişimi izleme
  MOBİL UYGULAMA + BACKEND                           YAPAY ZEKÂ SERVİSİ
  ┌──────────────────────────────────────┐          ┌──────────────────────────────┐
  │ Flutter uygulaması                    │          │ FastAPI                      │
- │   ├─ Hasta rolü                       │─ /chat ─▶│  ├─ Yönlendirici             │
+ │   ├─ Hasta rolü                       │─ /chat ─▶│  ├─ Kural katmanı            │
  │   └─ Refakatçi rolü                   │          │  ├─ Ajanlar                  │
  │                                       │          │  ├─ MCP sunucuları           │
  │ Supabase                              │          │  ├─ Takma ad katmanı         │
- │   ├─ Postgres + pgvector + RLS        │─/events─▶│  └─ Muse Glimmer bağlantısı  │
- │   ├─ Auth, Storage, Realtime          │          └──────────────┬───────────────┘
+ │   ├─ Postgres + RLS                   │─/events─▶│  └─ Muse Glimmer bağlantısı  │
+ │   ├─ Auth, Realtime                   │          └──────────────┬───────────────┘
  │   ├─ Kural motoru (SQL fonksiyonları) │                         │
- │   ├─ Zamanlayıcı (pg_cron)            │◀── tablolara yazar ─────┘
- │   └─ Edge Function: push gönderici    │
+ │   └─ Zamanlayıcı (pg_cron)            │◀── tablolara yazar ─────┘
  └──────────────────────────────────────┘
 ```
 
@@ -51,7 +50,7 @@ Ayrıntılar için `docs/ARCHITECTURE.md` (mobil + backend; şimdilik repoda de�
 | Katman | Teknoloji |
 |---|---|
 | Mobil | Flutter (Android öncelikli), Riverpod 3, go_router, cihazda STT/TTS (`tr_TR`), flutter_map + OpenStreetMap |
-| Backend | Supabase: Postgres, pgvector, RLS, Auth, Storage, Realtime, `pg_cron`, `pg_net`, Edge Functions |
+| Backend | Supabase: Postgres, RLS, Auth, Realtime, `pg_cron`, `pg_net` |
 | Bildirim | Supabase Realtime + `flutter_local_notifications` (FCM yok) |
 | Yapay zekâ | Python, FastAPI, OpenAI Agents SDK, MCP sunucuları, Meta Muse Glimmer 30B (OpenRouter üzerinden) |
 
@@ -59,7 +58,7 @@ Ayrıntılar için `docs/ARCHITECTURE.md` (mobil + backend; şimdilik repoda de�
 
 ```
 ├─ app/          → Flutter uygulaması
-├─ supabase/     → migration'lar (şema, RLS, kural motoru, cron), Edge Function, seed
+├─ supabase/     → migration'lar (şema, RLS, kural motoru, cron), seed
 ├─ ai/           → Yapay zekâ servisi (FastAPI, ajanlar, MCP sunucuları)
 └─ scripts/      → sahte AI servisi (scripts/mock_ai)
 ```
@@ -141,16 +140,15 @@ Demo tamamen sentetik veriyle çalışır. Hasta "Ayşe Yılmaz, 74, emekli terz
 
 **Ana model: Meta Muse Glimmer 30B** (`meta/muse-glimmer-30b`), OpenRouter üzerinden OpenAI uyumlu Chat Completions API ile çağrılır (`ai/myosa/common/config.py`, `ai/myosa/ajanlar/llm.py`). Ajanlar OpenAI Agents SDK ile kurulur; model `LLM_MODEL` / `LLM_BASE_URL` ortam değişkenleriyle değiştirilebilir. Glimmer'da düşünme kapatılamadığı için gecikmeyi düşürmek adına `reasoning_effort` en düşük seviyeye (`low`) çekilir.
 
-Glimmer ürünün merkezinde dört ajan olarak çalışır:
+Glimmer ürünün merkezinde üç ajan olarak çalışır:
 
 | Ajan | Ne yapar | Teknik |
 |---|---|---|
 | **Hasta ajanı** | Hastayla sesli/yazılı sohbet eder; "Ben ne yapıyordum?", "İlacımı içtim mi?" gibi tekrar eden sorulara hastanın **kendi sözünü** geri vererek cevap verir ("Eczaneye gidecektin, 10:40'ta çıkacağını söylemiştin."). | Tool calling: takvim, ilaç durumu, son eylem, konum, hafıza araması |
-| **Çıkarım ajanı** | Hastanın her cümlesinden eylem, kişi, zaman ve duyguyu çıkarır; kişisel hafızaya yazar. Hastanın cevabını bekletmez, paralel çalışır. | Yapılandırılmış JSON çıktı |
-| **Refakatçi ajanı** | "Annem bugün nasıldı?" sorusuna günün kayıtlarından, ilaç ve konum verisinden Markdown özet çıkarır; teşhis dili kullanmaz. | Tool calling + retrieval |
-| **Yönlendirici** | Girdinin hangi ajana gideceğine ve aciliyetine karar verir. | Pydantic şemasıyla yapılandırılmış çıktı; bozuk çıktıda kural tabanlı yedek |
+| **Çıkarım ajanı** | Hastanın her cümlesinden yapılan işi çıkarıp kayda ekler, yeni bilgileri aile onayına "beklemede" anı olarak önerir, hatırlama durumunu kaydeder. Hastanın cevabını bekletmez, paralel çalışır. | Yapılandırılmış JSON çıktı + tool calling |
+| **Refakatçi ajanı** | "Annem bugün nasıldı?" sorusuna günün kayıtlarından, ilaç ve takvim verisinden Markdown özet çıkarır; teşhis dili kullanmaz. | Tool calling + retrieval |
 
-**Araçlar (tool calling):** Ajanlar 9 MCP tarzı araç sunucusundaki ~30 aracı çağırır (`ai/myosa/mcp_servers/`): `bakim` (takvim, ilaç, `get_current_activity`), `hafiza` (`search_memories`, `get_person_context`), `konum` (güvenli bölge, eve rota), `analiz` (günlük değişim ve risk penceresi), `rapor`, `bildirim`, `giyilebilir`, `kocluk`, `arastirma`.
+**Araçlar (tool calling):** Ajanlar 9 MCP tarzı araç sunucusundaki 30'dan fazla aracı rollerine göre izinli olduğu ölçüde çağırır (`ai/myosa/mcp_servers/`): `bakim` (takvim, ilaç, `get_current_activity`), `hafiza` (`search_memories`, `get_person_context`), `konum` (güvenli bölge, eve rota), `analiz` (günlük değişim ve risk penceresi), `rapor`, `bildirim`, `giyilebilir`, `kocluk`, `arastirma`.
 
 **Retrieval:** Hastanın geçmiş sözleri ve kişiler vektör aramasıyla bulunur (`search_memories`); demo için bağımlılıksız bir hashing-trick gömmesi kullanılır (`ai/myosa/common/embedding.py`).
 
