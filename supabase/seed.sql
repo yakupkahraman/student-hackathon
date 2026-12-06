@@ -130,7 +130,12 @@ begin
     (hasta, now() - interval '2 hours', 'Çaydanlığı ocağa koydum, Ahmet gelince çay içeceğiz.',
      '{"eylem":"çaydanlığı ocağa koydu","yer_beyani":"Ev","duygu":"sakin"}'),
     (hasta, now() - interval '50 minutes', 'Ben bugün ilacımı içtim mi?',
-     '{"soru":"ilaç","tekrar_eden_soru":true,"duygu":"endişeli"}');
+     '{"soru":"ilaç","tekrar_eden_soru":true,"duygu":"endişeli"}'),
+    -- Sunumdaki an: "Ben ne yapıyordum?" sorusuna Myosa bu sözü geri verir ("…söylemiştin").
+    -- Saat seed'in çalıştığı ana göre yazılır ki demo hangi saatte kaydedilirse kayıt hep "az önce" olsun.
+    (hasta, now() - interval '20 minutes',
+     'Eczaneye gideceğim, ilaçlarımı alacağım. Saat ' || to_char((now() + interval '15 minutes') at time zone tz, 'HH24:MI') || ' gibi çıkarım.',
+     '{"eylem":"eczaneye gidecek","duygu":"sakin"}');
 
   insert into public.bildirimler (hasta_id, seviye, kaynak, sinyal, baslik, metin, kanit, olusturuldu, durum) values
     (hasta, 'sari', 'kural', 'ilac_teyidi_yok', 'Akşam ilacı teyit edilmedi',
