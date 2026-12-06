@@ -106,11 +106,47 @@ abstract class AppLocalizations {
   /// **'Bir şey ters gitti. Tekrar deneyin.'**
   String get genericError;
 
+  /// No description provided for @welcomeTagline.
+  ///
+  /// In tr, this message translates to:
+  /// **'Sen anlat, o hatırlasın.'**
+  String get welcomeTagline;
+
+  /// No description provided for @welcomeSubtitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Sevdiğiniz kişinin her gün yanında.'**
+  String get welcomeSubtitle;
+
+  /// No description provided for @welcomeStart.
+  ///
+  /// In tr, this message translates to:
+  /// **'Başlayalım'**
+  String get welcomeStart;
+
+  /// No description provided for @haveAccount.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hesabınız var mı?'**
+  String get haveAccount;
+
+  /// No description provided for @noAccount.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hesabınız yok mu?'**
+  String get noAccount;
+
   /// No description provided for @loginTitle.
   ///
   /// In tr, this message translates to:
-  /// **'Hesabınızla giriş yapın'**
+  /// **'Tekrar hoş geldiniz'**
   String get loginTitle;
+
+  /// No description provided for @loginSubtitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hesabınıza giriş yapın.'**
+  String get loginSubtitle;
 
   /// No description provided for @loginEmail.
   ///
@@ -136,6 +172,240 @@ abstract class AppLocalizations {
   /// **'Giriş yapılamadı. E-posta ve şifreyi kontrol edin.'**
   String get loginError;
 
+  /// No description provided for @roleTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Myosa\'yı kim kullanacak?'**
+  String get roleTitle;
+
+  /// No description provided for @roleSubtitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Size uygun ekranı hazırlayalım.'**
+  String get roleSubtitle;
+
+  /// No description provided for @roleCaregiver.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bir yakınıma eşlik ediyorum'**
+  String get roleCaregiver;
+
+  /// No description provided for @roleCaregiverDesc.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hesap açın, yakınınızı ekleyin ve gününü birlikte takip edin.'**
+  String get roleCaregiverDesc;
+
+  /// No description provided for @rolePatient.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kendim için'**
+  String get rolePatient;
+
+  /// No description provided for @rolePatientDesc.
+  ///
+  /// In tr, this message translates to:
+  /// **'Yakınınızın verdiği kodla bağlanın. Siz anlatın, Myosa hatırlasın.'**
+  String get rolePatientDesc;
+
+  /// No description provided for @codeTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bağlantı kodunu girin'**
+  String get codeTitle;
+
+  /// No description provided for @codeSubtitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kodu yakınınız kendi telefonundaki Myosa\'dan alır. 6 rakamdan oluşur.'**
+  String get codeSubtitle;
+
+  /// No description provided for @codeLabel.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bağlantı kodu'**
+  String get codeLabel;
+
+  /// No description provided for @codeSubmit.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bağlan'**
+  String get codeSubmit;
+
+  /// No description provided for @codeShort.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kod 6 rakamdan oluşur. Rakamların hepsini girin.'**
+  String get codeShort;
+
+  /// No description provided for @codeInvalid.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bu kod çalışmadı. Rakamları kontrol edin ya da yakınınızdan yeni bir kod isteyin.'**
+  String get codeInvalid;
+
+  /// No description provided for @addPatientTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Yakınınızı ekleyin'**
+  String get addPatientTitle;
+
+  /// No description provided for @addPatientSubtitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bilgilerini girin, size onun telefonunda gireceği bir kod verelim.'**
+  String get addPatientSubtitle;
+
+  /// No description provided for @addPatientName.
+  ///
+  /// In tr, this message translates to:
+  /// **'Adı soyadı'**
+  String get addPatientName;
+
+  /// No description provided for @addPatientNickname.
+  ///
+  /// In tr, this message translates to:
+  /// **'Takma adı'**
+  String get addPatientNickname;
+
+  /// No description provided for @addPatientNicknameHelp.
+  ///
+  /// In tr, this message translates to:
+  /// **'Raporlarda ve özetlerde gerçek adı yerine bu görünür. Örneğin: A. Hanım'**
+  String get addPatientNicknameHelp;
+
+  /// No description provided for @addPatientNeed.
+  ///
+  /// In tr, this message translates to:
+  /// **'Günlük yardım ihtiyacı'**
+  String get addPatientNeed;
+
+  /// No description provided for @needLow.
+  ///
+  /// In tr, this message translates to:
+  /// **'Az'**
+  String get needLow;
+
+  /// No description provided for @needMid.
+  ///
+  /// In tr, this message translates to:
+  /// **'Orta'**
+  String get needMid;
+
+  /// No description provided for @needHigh.
+  ///
+  /// In tr, this message translates to:
+  /// **'Çok'**
+  String get needHigh;
+
+  /// No description provided for @addPatientSubmit.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kod oluştur'**
+  String get addPatientSubmit;
+
+  /// No description provided for @addPatientMissing.
+  ///
+  /// In tr, this message translates to:
+  /// **'Adı soyadı ve takma adı alanlarını doldurun.'**
+  String get addPatientMissing;
+
+  /// No description provided for @inviteTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bağlantı kodu hazır'**
+  String get inviteTitle;
+
+  /// No description provided for @inviteBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'{ad} kendi telefonunda Myosa\'yı açıp \"Kendim için\"e dokunsun ve bu kodu girsin. Kod 24 saat geçerli.'**
+  String inviteBody(String ad);
+
+  /// No description provided for @inviteWaiting.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bağlanmasını bekliyoruz…'**
+  String get inviteWaiting;
+
+  /// No description provided for @inviteNewCode.
+  ///
+  /// In tr, this message translates to:
+  /// **'Yeni kod oluştur'**
+  String get inviteNewCode;
+
+  /// No description provided for @signupTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hesap oluşturun'**
+  String get signupTitle;
+
+  /// No description provided for @signupSubtitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Sevdiğiniz kişinin günü sessiz geçmesin.'**
+  String get signupSubtitle;
+
+  /// No description provided for @signupName.
+  ///
+  /// In tr, this message translates to:
+  /// **'Ad soyad'**
+  String get signupName;
+
+  /// No description provided for @signupPhone.
+  ///
+  /// In tr, this message translates to:
+  /// **'Telefon'**
+  String get signupPhone;
+
+  /// No description provided for @signupPhoneHint.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hasta ekranındaki arama düğmesi bu numarayı arar.'**
+  String get signupPhoneHint;
+
+  /// No description provided for @signupPasswordHint.
+  ///
+  /// In tr, this message translates to:
+  /// **'En az {sayi} karakter'**
+  String signupPasswordHint(int sayi);
+
+  /// No description provided for @signupSubmit.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hesap oluştur'**
+  String get signupSubmit;
+
+  /// No description provided for @signupMissing.
+  ///
+  /// In tr, this message translates to:
+  /// **'Ad, telefon, e-posta ve şifre alanlarını doldurun.'**
+  String get signupMissing;
+
+  /// No description provided for @signupShortPassword.
+  ///
+  /// In tr, this message translates to:
+  /// **'Şifre en az {sayi} karakter olmalı.'**
+  String signupShortPassword(int sayi);
+
+  /// No description provided for @signupError.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hesap oluşturulamadı. Bilgileri kontrol edip tekrar deneyin.'**
+  String get signupError;
+
+  /// No description provided for @signupCheckEmailTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'E-postanızı onaylayın'**
+  String get signupCheckEmailTitle;
+
+  /// No description provided for @signupCheckEmail.
+  ///
+  /// In tr, this message translates to:
+  /// **'{eposta} adresine bir onay bağlantısı gönderdik. Bağlantıya dokunduktan sonra giriş yapın.'**
+  String signupCheckEmail(String eposta);
+
   /// No description provided for @profileMissing.
   ///
   /// In tr, this message translates to:
@@ -147,12 +417,6 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'Çıkış yap'**
   String get signOut;
-
-  /// No description provided for @noPatient.
-  ///
-  /// In tr, this message translates to:
-  /// **'Bu hesaba bağlı bir hasta bulunamadı.'**
-  String get noPatient;
 
   /// No description provided for @add.
   ///
@@ -199,14 +463,44 @@ abstract class AppLocalizations {
   /// No description provided for @patientGreeting.
   ///
   /// In tr, this message translates to:
-  /// **'Merhaba {ad}! Bir şey sormak istersen Konuş düğmesine bas.'**
+  /// **'Merhaba {ad}.'**
   String patientGreeting(String ad);
+
+  /// No description provided for @patientGreetingHint.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bugün neler yaptın, neler yapacaksın? Sen anlat, ben hatırlayayım. Mikrofona dokun ya da yaz.'**
+  String get patientGreetingHint;
 
   /// No description provided for @patientTalk.
   ///
   /// In tr, this message translates to:
   /// **'Konuş'**
   String get patientTalk;
+
+  /// No description provided for @patientType.
+  ///
+  /// In tr, this message translates to:
+  /// **'Yaz'**
+  String get patientType;
+
+  /// No description provided for @patientTypeHint.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bir şey yaz…'**
+  String get patientTypeHint;
+
+  /// No description provided for @patientSend.
+  ///
+  /// In tr, this message translates to:
+  /// **'Gönder'**
+  String get patientSend;
+
+  /// No description provided for @patientCloseKeyboard.
+  ///
+  /// In tr, this message translates to:
+  /// **'Yazmayı kapat'**
+  String get patientCloseKeyboard;
 
   /// No description provided for @patientListening.
   ///
@@ -217,7 +511,7 @@ abstract class AppLocalizations {
   /// No description provided for @patientListeningHint.
   ///
   /// In tr, this message translates to:
-  /// **'Seni dinliyorum, konuşabilirsin.'**
+  /// **'Seni dinliyorum. Anlat, ben hatırlarım.'**
   String get patientListeningHint;
 
   /// No description provided for @patientThinking.
@@ -361,13 +655,13 @@ abstract class AppLocalizations {
   /// No description provided for @patientMedSaved.
   ///
   /// In tr, this message translates to:
-  /// **'Tamam, {etiket} kaydedildi. Teşekkürler.'**
+  /// **'Tamam, {etiket} içtiğini not ettim. Sorarsan hatırlatırım.'**
   String patientMedSaved(String etiket);
 
   /// No description provided for @patientMedAlreadyTaken.
   ///
   /// In tr, this message translates to:
-  /// **'{etiket} bugün zaten içildi (saat {saat}). Tekrar içmene gerek yok.'**
+  /// **'{etiket} bugün içilmiş (saat {saat}), not ettim. Tekrar içmene gerek yok.'**
   String patientMedAlreadyTaken(String etiket, String saat);
 
   /// No description provided for @patientNoPlan.
@@ -381,6 +675,96 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'Sıradaki: {saat} {baslik}'**
   String patientNextPlan(String saat, String baslik);
+
+  /// No description provided for @patientAccountTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hesabım'**
+  String get patientAccountTitle;
+
+  /// No description provided for @patientAccountOpen.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hesabımı aç'**
+  String get patientAccountOpen;
+
+  /// No description provided for @patientYourCaregiver.
+  ///
+  /// In tr, this message translates to:
+  /// **'Yakının'**
+  String get patientYourCaregiver;
+
+  /// No description provided for @patientNoCaregiver.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bağlı yakın yok'**
+  String get patientNoCaregiver;
+
+  /// No description provided for @patientSignOutTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Çıkış yapılsın mı?'**
+  String get patientSignOutTitle;
+
+  /// No description provided for @patientSignOutBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tekrar bağlanmak için yakınından yeni bir kod alman gerekir.'**
+  String get patientSignOutBody;
+
+  /// No description provided for @cancel.
+  ///
+  /// In tr, this message translates to:
+  /// **'Vazgeç'**
+  String get cancel;
+
+  /// No description provided for @patientTodayMeds.
+  ///
+  /// In tr, this message translates to:
+  /// **'İlaçlar'**
+  String get patientTodayMeds;
+
+  /// No description provided for @patientMedsProgress.
+  ///
+  /// In tr, this message translates to:
+  /// **'{alinan} / {toplam} içildi'**
+  String patientMedsProgress(int alinan, int toplam);
+
+  /// No description provided for @patientNoMeds.
+  ///
+  /// In tr, this message translates to:
+  /// **'İlaç yok'**
+  String get patientNoMeds;
+
+  /// No description provided for @patientNextTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Sıradaki'**
+  String get patientNextTitle;
+
+  /// No description provided for @patientNoPlanShort.
+  ///
+  /// In tr, this message translates to:
+  /// **'Plan yok'**
+  String get patientNoPlanShort;
+
+  /// No description provided for @patientAskToday.
+  ///
+  /// In tr, this message translates to:
+  /// **'Ben ne yapıyordum?'**
+  String get patientAskToday;
+
+  /// No description provided for @patientAskMeds.
+  ///
+  /// In tr, this message translates to:
+  /// **'İlaçlarımı içtim mi?'**
+  String get patientAskMeds;
+
+  /// No description provided for @patientAskChat.
+  ///
+  /// In tr, this message translates to:
+  /// **'Biraz sohbet edelim'**
+  String get patientAskChat;
 
   /// No description provided for @reminderMedTitle.
   ///
@@ -495,6 +879,12 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'Açık uyarı yok.'**
   String get statusNoOpenAlerts;
+
+  /// No description provided for @statusOpenAlerts.
+  ///
+  /// In tr, this message translates to:
+  /// **'{sayi, plural, other{{sayi} açık uyarı}}'**
+  String statusOpenAlerts(int sayi);
 
   /// No description provided for @statusLocation.
   ///
@@ -727,8 +1117,32 @@ abstract class AppLocalizations {
   /// No description provided for @chatEmpty.
   ///
   /// In tr, this message translates to:
-  /// **'{ad} hakkında soru sorun. Örneğin: Bugün nasıldı?'**
+  /// **'{ad} ne anlattıysa Myosa hatırlıyor.'**
   String chatEmpty(String ad);
+
+  /// No description provided for @askTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Myosa\'ya sor'**
+  String get askTitle;
+
+  /// No description provided for @askHowWasDay.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bugün nasıldı?'**
+  String get askHowWasDay;
+
+  /// No description provided for @askMeds.
+  ///
+  /// In tr, this message translates to:
+  /// **'İlaçlarını içti mi?'**
+  String get askMeds;
+
+  /// No description provided for @askWhere.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bugün nereye gitti?'**
+  String get askWhere;
 
   /// No description provided for @chatUnavailable.
   ///
@@ -793,7 +1207,7 @@ abstract class AppLocalizations {
   /// No description provided for @notesExplain.
   ///
   /// In tr, this message translates to:
-  /// **'Notlar Myosa\'nın günlük düzeni anlamasına yardım eder.'**
+  /// **'Alışkanlıklarını yazın; Myosa onun gününü bu notlarla daha iyi anlar.'**
   String get notesExplain;
 
   /// No description provided for @notesEmpty.

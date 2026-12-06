@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../config/constants.dart';
+
 import '../../../domain/models/bildirim.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/myosa_icons.dart';
@@ -30,7 +32,7 @@ class AsyncView<T> extends StatelessWidget {
 class EmptyState extends StatelessWidget {
   const EmptyState({super.key, required this.icon, required this.message});
 
-  final IconData icon;
+  final MyosaIkonVerisi icon;
   final String message;
 
   @override
@@ -41,7 +43,11 @@ class EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: MyosaSizes.ikonBuyuk, color: MyosaColors.ikincil),
+            MyosaIkon(
+              icon,
+              size: MyosaSizes.ikonBuyuk,
+              color: MyosaColors.ikincil,
+            ),
             const SizedBox(height: MyosaSpacing.sm),
             Text(
               message,
@@ -91,12 +97,12 @@ class SeviyeCipi extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: zemin,
-        borderRadius: BorderRadius.circular(MyosaRadius.tam),
+        borderRadius: BorderRadius.circular(MyosaRadius.kose),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(ikon, size: MyosaSizes.ikonKucuk, color: yazi),
+          MyosaIkon(ikon, size: MyosaSizes.ikonKucuk, color: yazi),
           const SizedBox(width: MyosaSpacing.xs),
           Text(
             etiket,
@@ -156,4 +162,76 @@ void hataGoster(BuildContext context, [String? mesaj]) {
 
 void bilgiGoster(BuildContext context, String mesaj) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mesaj)));
+}
+
+/// Cevap beklenirken üç nokta sırayla belirir.
+class YaziyorNoktalari extends StatefulWidget {
+  const YaziyorNoktalari({super.key});
+
+  @override
+  State<YaziyorNoktalari> createState() => _YaziyorNoktalariState();
+}
+
+class _YaziyorNoktalariState extends State<YaziyorNoktalari>
+    with SingleTickerProviderStateMixin {
+  late final _kontrol = AnimationController(
+    vsync: this,
+    duration: Sureler.yaziyor,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Hareketi azalt açıksa noktalar sabit durur; "düşünüyor" bilgisi semantik etikette.
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _kontrol.stop();
+    } else if (!_kontrol.isAnimating) {
+      _kontrol.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _kontrol.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: AnimatedBuilder(
+        animation: _kontrol,
+        builder: (context, _) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < 3; i++) ...[
+              if (i > 0) const SizedBox(width: MyosaSpacing.sm),
+              Opacity(
+                opacity: _opaklik(i),
+                child: const SizedBox.square(
+                  dimension: MyosaSizes.yaziyorNokta,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: MyosaColors.murekkep,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Her nokta döngünün üçte biri kadar geriden gelir; en sönük hali yine görünür kalır.
+  double _opaklik(int i) {
+    if (!_kontrol.isAnimating) return 1;
+    final faz = (_kontrol.value - i / 3) % 1;
+    final dalga = faz < 0.5 ? faz * 2 : (1 - faz) * 2;
+    return MyosaSizes.solukOpaklik / 2 +
+        dalga * (1 - MyosaSizes.solukOpaklik / 2);
+  }
 }

@@ -33,6 +33,21 @@ class HastaRepository {
     return row?['hasta_id'] as String?;
   }
 
+  /// Refakatçi yakınını ekler; hastanın kendi telefonunda gireceği 6 haneli kodu döner.
+  /// Aynı refakatçinin kullanılmamış eski kodu geçersiz olur.
+  Future<String> davetOlustur({
+    required String gercekAd,
+    required String takmaAd,
+    required Evre evre,
+  }) async => await _client.rpc(
+    'hasta_daveti_olustur',
+    params: {
+      'p_gercek_ad': gercekAd,
+      'p_takma_ad': takmaAd,
+      'p_evre': evre.name,
+    },
+  ) as String;
+
   /// Realtime: demo saat kayması değişince iki uygulama da aynı saate geçer.
   Stream<Hasta> izle(String hastaId) => _client
       .from('hastalar')

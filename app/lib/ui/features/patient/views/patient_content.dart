@@ -14,9 +14,11 @@ import '../view_models/patient_home_view_model.dart';
 
 const _govde = TextStyle(fontSize: MyosaTextSize.hastaGovde);
 const _altyazi = TextStyle(
+  fontFamily: MyosaFonts.baslik,
   fontSize: MyosaTextSize.hastaAltyazi,
-  fontWeight: FontWeight.w600,
-  height: 1.3,
+  fontWeight: FontWeight.w500,
+  height: 1.25,
+  letterSpacing: MyosaTextSize.hastaAltyazi * -0.02,
 );
 
 /// Hasta ekranının değişen tek bölgesi. Açık acil olay her şeyin önüne geçer.
@@ -30,6 +32,7 @@ class PatientContent extends ConsumerWidget {
     final acil = durum.acilGorunum;
     return acil != null
         ? SingleChildScrollView(
+            padding: const EdgeInsets.only(top: MyosaSpacing.lg),
             child: _AcilIcerigi(gorunum: acil, durum: durum),
           )
         : _NormalIcerik(durum: durum);
@@ -57,35 +60,18 @@ class _NormalIcerik extends ConsumerWidget {
             },
           );
 
-    final Widget govde = switch (durum.icerik) {
-      Karsilama() => _IkonluMetin(
-        ikon: MyosaIcons.iyi,
-        metin: l10n.patientGreeting(durum.hasta?.kisaAd ?? ''),
+    // Anlık durum sohbetin son satırıdır. Cevap zaten geçmişte; karşılama ayrı çizilir.
+    final Widget? anlik = switch (durum.icerik) {
+      Karsilama() || Cevap() => null,
+      Dinleniyor(:final metin) => _HastaMesaji(
+        metin: metin.isEmpty ? l10n.patientListeningHint : metin,
+        soluk: true,
       ),
-      Dinleniyor(:final metin) => _IkonluMetin(
-        ikon: MyosaIcons.dinliyor,
-        baslik: l10n.patientListening,
-        metin: metin.isEmpty ? l10n.patientListeningHint : '“$metin”',
+      Dusunuyor() => Semantics(
+        label: l10n.patientThinking,
+        child: const YaziyorNoktalari(),
       ),
-      Dusunuyor(:final soru) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('“$soru”', style: _govde),
-          const SizedBox(height: MyosaSpacing.md),
-          Row(
-            children: [
-              const SizedBox.square(
-                dimension: MyosaSizes.ikon,
-                child: CircularProgressIndicator(),
-              ),
-              const SizedBox(width: MyosaSpacing.md),
-              Text(l10n.patientThinking, style: _altyazi),
-            ],
-          ),
-        ],
-      ),
-      Cevap(:final metin) => Text(metin, style: _altyazi),
-      Duyuru(:final cikti) => _IkonluMetin(
+      Duyuru(:final cikti) => _MyosaMesaji(
         ikon: switch (cikti.tur) {
           CiktiTuru.refakatciMesaji => MyosaIcons.mesaj,
           CiktiTuru.hatirlatma => MyosaIcons.saat,
@@ -95,13 +81,13 @@ class _NormalIcerik extends ConsumerWidget {
         },
         metin: cikti.metin,
       ),
-      IlacKaydedildi(:final saat, :final sonuc) => _IkonluMetin(
+      IlacKaydedildi(:final saat, :final sonuc) => _MyosaMesaji(
         ikon: sonuc.zatenAlindi ? MyosaIcons.uyari : MyosaIcons.tamam,
         metin: sonuc.zatenAlindi
             ? l10n.patientMedAlreadyTaken(saat.etiket, Bicim.saat(sonuc.zaman))
             : l10n.patientMedSaved(saat.etiket),
       ),
-      HastaHata(:final tur) => _IkonluMetin(
+      HastaHata(:final tur) => _MyosaMesaji(
         ikon: MyosaIcons.bilgi,
         metin: switch (tur) {
           HastaHatasi.mikrofonYok => l10n.patientMicError,
@@ -113,20 +99,264 @@ class _NormalIcerik extends ConsumerWidget {
       ),
     };
 
-    // Bekleyen ilaç varken karşılama metni ikinci planda kalır; tek konu ilaçtır.
-    if (ilacKarti != null && durum.icerik is Karsilama) {
+    final mesajlar = [
+      for (final b in durum.balonlar)
+        b.hastadan
+            ? _HastaMesaji(metin: b.metin)
+            : _MyosaMesaji(metin: b.metin),
+      ?anlik,
+    ];
+
+    // Bekleyen ilaç varken karşılama ikinci planda kalır; tek konu ilaçtır.
+    if (ilacKarti != null && mesajlar.isEmpty) {
       return Center(child: SingleChildScrollView(child: ilacKarti));
     }
 
-    // İlaç kartı içerik alanının altına sabit; uzun cevap üstte kayar, düğme hiç kesilmez.
+    // Sohbet uygulamalarındaki gibi alttan dolar: ters liste yeni mesajda en alta yapışır.
+    final sohbet = mesajlar.isEmpty
+        ? _Karsilama(
+            durum: durum,
+            onSor: ref.read(patientHomeViewModelProvider.notifier).metinGonder,
+          )
+        : ListView.separated(
+            reverse: true,
+            padding: const EdgeInsets.symmetric(vertical: MyosaSpacing.lg),
+            itemCount: mesajlar.length,
+            separatorBuilder: (_, _) => const SizedBox(height: MyosaSpacing.lg),
+            itemBuilder: (_, i) => mesajlar[mesajlar.length - 1 - i],
+          );
+
+    // İlaç kartı sohbetin altına sabit; uzun sohbet üstte kayar, düğme hiç kesilmez.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(child: SingleChildScrollView(child: govde)),
+        Expanded(child: sohbet),
         if (ilacKarti != null) ...[
-          const SizedBox(height: MyosaSpacing.lg),
+          const SizedBox(height: MyosaSpacing.md),
           ilacKarti,
         ],
+      ],
+    );
+  }
+}
+
+/// Sohbet başlamadan önceki boş alan: günün özeti ve tek dokunuşla sorulacak sorular.
+class _Karsilama extends StatelessWidget {
+  const _Karsilama({required this.durum, required this.onSor});
+
+  final PatientHomeState durum;
+  final Future<void> Function(String soru) onSor;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final metin = Theme.of(context).textTheme;
+    final ilaclar = durum.bugunIlaclari;
+    final alinan = ilaclar.where((d) => d.alindi).length;
+    final plan = durum.siradakiPlan;
+    final sorular = [
+      l10n.patientAskToday,
+      l10n.patientAskMeds,
+      l10n.patientAskChat,
+    ];
+
+    // Selamlama sohbetin başlayacağı yere, alta yaslanır; kısa ekranda kayar.
+    return LayoutBuilder(
+      builder: (context, kutu) => SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: kutu.maxHeight),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.end,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: MyosaSpacing.lg),
+              Text(
+                Bicim.gun(durum.simdi),
+                style: _govde.copyWith(color: MyosaColors.ikincil),
+              ),
+              const SizedBox(height: MyosaSpacing.xs),
+              Semantics(
+                header: true,
+                child: Text(
+                  l10n.patientGreeting(durum.hasta?.kisaAd ?? ''),
+                  style: metin.displayMedium,
+                ),
+              ),
+              const SizedBox(height: MyosaSpacing.lg),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _OzetKarti(
+                        ikon: ilaclar.isNotEmpty && alinan == ilaclar.length
+                            ? MyosaIcons.tamam
+                            : MyosaIcons.ilac,
+                        zemin: MyosaColors.kartYesil,
+                        baslik: l10n.patientTodayMeds,
+                        deger: ilaclar.isEmpty
+                            ? l10n.patientNoMeds
+                            : l10n.patientMedsProgress(alinan, ilaclar.length),
+                      ),
+                    ),
+                    const SizedBox(width: MyosaSpacing.md),
+                    Expanded(
+                      child: _OzetKarti(
+                        ikon: MyosaIcons.takvim,
+                        zemin: MyosaColors.kartMavi,
+                        baslik: l10n.patientNextTitle,
+                        deger: plan == null
+                            ? l10n.patientNoPlanShort
+                            : Bicim.saat(plan.baslangic),
+                        alt: plan?.baslik,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: MyosaSpacing.lg),
+              Text(
+                l10n.patientGreetingHint,
+                style: _govde.copyWith(color: MyosaColors.ikincil, height: 1.4),
+              ),
+              const SizedBox(height: MyosaSpacing.md),
+              Wrap(
+                spacing: MyosaSpacing.sm,
+                runSpacing: MyosaSpacing.sm,
+                children: [
+                  for (final soru in sorular)
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: BorderRadius.all(
+                            Radius.circular(MyosaRadius.tam),
+                          ),
+                        ),
+                        side: BorderSide.none,
+                        backgroundColor: MyosaColors.kartSari,
+                      ),
+                      onPressed: () => onSor(soru),
+                      child: Text(soru, style: _govde),
+                    ),
+                ],
+              ),
+              const SizedBox(height: MyosaSpacing.lg),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Karşılamadaki küçük kart: ikon, ne olduğu ve bugünkü değeri.
+class _OzetKarti extends StatelessWidget {
+  const _OzetKarti({
+    required this.ikon,
+    required this.baslik,
+    required this.deger,
+    required this.zemin,
+    this.alt,
+  });
+
+  final Color zemin;
+  final MyosaIkonVerisi ikon;
+  final String baslik;
+  final String deger;
+  final String? alt;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(MyosaSpacing.md),
+      decoration: BoxDecoration(
+        color: zemin,
+        borderRadius: BorderRadius.circular(MyosaRadius.kart),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(MyosaSpacing.sm),
+            decoration: const BoxDecoration(
+              color: MyosaColors.yuzey,
+              shape: BoxShape.circle,
+            ),
+            child: MyosaIkon(ikon, size: MyosaSizes.ikon),
+          ),
+          const SizedBox(height: MyosaSpacing.md),
+          Text(baslik, style: _govde.copyWith(color: MyosaColors.ikincil)),
+          const SizedBox(height: MyosaSpacing.xs),
+          Text(deger, style: _altyazi),
+          if (alt != null) Text(alt!, style: _govde),
+        ],
+      ),
+    );
+  }
+}
+
+/// Hastanın sözü: sağda, marka mavisi balon. Söylenirken soluk; kesinleşmediği belli olsun.
+class _HastaMesaji extends StatelessWidget {
+  const _HastaMesaji({required this.metin, this.soluk = false});
+
+  final String metin;
+  final bool soluk;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: AlignmentDirectional.centerEnd,
+      child: FractionallySizedBox(
+        widthFactor: MyosaSizes.balonGenislikOrani,
+        alignment: AlignmentDirectional.centerEnd,
+        child: Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: Opacity(
+            opacity: soluk ? MyosaSizes.solukOpaklik : 1,
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: MyosaSpacing.md,
+                vertical: MyosaSpacing.sm,
+              ),
+              decoration: BoxDecoration(
+                color: MyosaColors.birincil,
+                borderRadius: BorderRadius.circular(MyosaRadius.kart),
+              ),
+              child: Text(
+                metin,
+                style: _govde.copyWith(
+                  color: MyosaColors.birincilUzeri,
+                  height: 1.35,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Myosa'nın sözü: baloncuksuz, büyük altyazı. Okunacak asıl metin bu; kutu onu küçültürdü.
+class _MyosaMesaji extends StatelessWidget {
+  const _MyosaMesaji({required this.metin, this.ikon});
+
+  final String metin;
+  final MyosaIkonVerisi? ikon;
+
+  @override
+  Widget build(BuildContext context) {
+    final yazi = Text(metin, style: _altyazi);
+    if (ikon == null) return yazi;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: MyosaSpacing.xs),
+          child: MyosaIkon(ikon!, size: MyosaSizes.ikon),
+        ),
+        const SizedBox(width: MyosaSpacing.sm),
+        Expanded(child: yazi),
       ],
     );
   }
@@ -135,7 +365,7 @@ class _NormalIcerik extends ConsumerWidget {
 class _IkonluMetin extends StatelessWidget {
   const _IkonluMetin({required this.ikon, required this.metin, this.baslik});
 
-  final IconData ikon;
+  final MyosaIkonVerisi ikon;
   final String? baslik;
   final String metin;
 
@@ -144,8 +374,8 @@ class _IkonluMetin extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(ikon, size: MyosaSizes.ikonBuyuk, color: MyosaColors.birincil),
-        const SizedBox(height: MyosaSpacing.sm),
+        MyosaIkon(ikon, size: MyosaSizes.ikonBuyuk),
+        const SizedBox(height: MyosaSpacing.md),
         if (baslik != null) Text(baslik!, style: _govde),
         Text(metin, style: _altyazi),
       ],
@@ -166,14 +396,14 @@ class _IlacKarti extends StatelessWidget {
       padding: const EdgeInsets.all(MyosaSpacing.md),
       decoration: BoxDecoration(
         color: MyosaColors.uyariSariZemin,
-        borderRadius: BorderRadius.circular(MyosaRadius.md),
+        borderRadius: BorderRadius.circular(MyosaRadius.kart),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              const Icon(MyosaIcons.ilac, size: MyosaSizes.ikon),
+              const MyosaIkon(MyosaIcons.ilac, size: MyosaSizes.ikon),
               const SizedBox(width: MyosaSpacing.sm),
               Expanded(child: Text(metin, style: _govde)),
             ],
@@ -183,7 +413,7 @@ class _IlacKarti extends StatelessWidget {
             height: MyosaSizes.hastaButonYukseklik,
             child: FilledButton.icon(
               onPressed: onIctim,
-              icon: const Icon(MyosaIcons.tamam),
+              icon: const MyosaIkon(MyosaIcons.tamam),
               label: Text(
                 l10n.patientMedTaken,
                 style: const TextStyle(fontSize: MyosaTextSize.hastaButon),
@@ -256,9 +486,9 @@ class _Soru extends StatelessWidget {
 
   final String soru;
   final String evet;
-  final IconData evetIkon;
+  final MyosaIkonVerisi evetIkon;
   final String hayir;
-  final IconData hayirIkon;
+  final MyosaIkonVerisi hayirIkon;
   final VoidCallback onEvet;
   final VoidCallback onHayir;
 
@@ -274,7 +504,7 @@ class _Soru extends StatelessWidget {
           height: MyosaSizes.hastaButonYukseklik,
           child: FilledButton.icon(
             onPressed: onEvet,
-            icon: Icon(evetIkon),
+            icon: MyosaIkon(evetIkon),
             label: Text(evet, style: yazi),
           ),
         ),
@@ -283,7 +513,7 @@ class _Soru extends StatelessWidget {
           height: MyosaSizes.hastaButonYukseklik,
           child: OutlinedButton.icon(
             onPressed: onHayir,
-            icon: Icon(hayirIkon),
+            icon: MyosaIkon(hayirIkon),
             label: Text(hayir, style: yazi),
           ),
         ),
@@ -327,7 +557,7 @@ class _AramaEkrani extends ConsumerWidget {
               foregroundColor: MyosaColors.uyariUzeri,
             ),
             onPressed: () => ref.read(phoneServiceProvider).ara(numara),
-            icon: const Icon(MyosaIcons.ara),
+            icon: const MyosaIkon(MyosaIcons.ara),
             label: Text(
               l10n.patientCallEmergency(numara),
               style: const TextStyle(fontSize: MyosaTextSize.hastaButon),

@@ -4,7 +4,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../di/session.dart';
 import '../domain/models/profil.dart';
+import '../ui/features/auth/views/code_screen.dart';
 import '../ui/features/auth/views/login_screen.dart';
+import '../ui/features/auth/views/role_screen.dart';
+import '../ui/features/auth/views/signup_screen.dart';
+import '../ui/features/auth/views/welcome_screen.dart';
 import '../ui/features/caregiver/views/alerts_screen.dart';
 import '../ui/features/caregiver/views/care_screens.dart';
 import '../ui/features/caregiver/views/caregiver_shell.dart';
@@ -12,14 +16,23 @@ import '../ui/features/caregiver/views/demo_screen.dart';
 import '../ui/features/patient/views/patient_home_screen.dart';
 import 'routes.dart';
 
+const _oturumsuzEkranlar = {
+  Routes.karsilama,
+  Routes.giris,
+  Routes.kayit,
+  Routes.rol,
+  Routes.kod,
+};
+
 /// Rol tabanlı yönlendirme: profil yüklenene kadar splash, sonra role göre ana ekran.
 String? yonlendir(AsyncValue<Profil?> profil, String konum) {
-  if (!profil.hasValue) {
-    if (profil.hasError) return konum == Routes.giris ? null : Routes.giris;
+  if (!profil.hasValue && !profil.hasError) {
     return konum == Routes.splash ? null : Routes.splash;
   }
   final p = profil.value;
-  if (p == null) return konum == Routes.giris ? null : Routes.giris;
+  if (p == null) {
+    return _oturumsuzEkranlar.contains(konum) ? null : Routes.karsilama;
+  }
 
   final ana = p.rol == KullaniciRolu.hasta ? Routes.hasta : Routes.refakatci;
   if (!konum.startsWith(ana)) return ana;
@@ -39,7 +52,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         yonlendir(ref.read(profilProvider), state.matchedLocation),
     routes: [
       GoRoute(path: Routes.splash, builder: (_, _) => const SplashScreen()),
+      GoRoute(path: Routes.karsilama, builder: (_, _) => const WelcomeScreen()),
       GoRoute(path: Routes.giris, builder: (_, _) => const LoginScreen()),
+      GoRoute(path: Routes.kayit, builder: (_, _) => const SignupScreen()),
+      GoRoute(path: Routes.rol, builder: (_, _) => const RoleScreen()),
+      GoRoute(path: Routes.kod, builder: (_, _) => const CodeScreen()),
       GoRoute(path: Routes.hasta, builder: (_, _) => const PatientHomeScreen()),
       GoRoute(
         path: Routes.refakatci,

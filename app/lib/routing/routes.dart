@@ -1,6 +1,10 @@
 abstract final class Routes {
   static const splash = '/';
+  static const karsilama = '/karsilama';
   static const giris = '/giris';
+  static const kayit = '/kayit';
+  static const rol = '/rol';
+  static const kod = '/kod';
   static const hasta = '/hasta';
   static const refakatci = '/refakatci';
   static const zaman = '/refakatci/zaman';
