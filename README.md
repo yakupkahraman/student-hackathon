@@ -12,7 +12,15 @@ Myosa, hastayla gün boyu sabırla konuşan bir mobil uygulamadır. Hastanın an
 
 Myosa teşhis koymaz ve tıbbi cihaz değildir. Yaptığı iş değişimi izlemek ve gözlem raporu hazırlamaktır.
 
-<!-- TODO: demo ekran görüntüleri (hasta ekranı, refakatçi durum ekranı, uyarı detayı, akşam raporu) -->
+## Ekran görüntüleri
+
+| Hasta: ana ekran | Hasta: "Ben ne yapıyordum?" | Hasta: gece "İyi misin?" | Hasta: yardım çağrıldı |
+|---|---|---|---|
+| ![](assets/screenshots/hasta-ana-ekran.png) | ![](assets/screenshots/hasta-hatirlatma.png) | ![](assets/screenshots/hasta-iyi-misin.png) | ![](assets/screenshots/hasta-yardim-cagrildi.png) |
+
+| Refakatçi: acil bildirim | Refakatçi: uyarılar | Refakatçi: harita | Refakatçi: "Bugün nasıldı?" |
+|---|---|---|---|
+| ![](assets/screenshots/refakatci-acil-bildirim.png) | ![](assets/screenshots/refakatci-uyarilar.png) | ![](assets/screenshots/refakatci-harita.png) | ![](assets/screenshots/refakatci-sor.png) |
 
 ## Mimari
 
@@ -131,7 +139,30 @@ Demo tamamen sentetik veriyle çalışır. Hasta "Ayşe Yılmaz, 74, emekli terz
 
 ## Model Usage
 
-<!-- TODO (Çiğdem): hangi modeller kullanıldı ve ürünü nasıl çalıştırıyor -->
+**Ana model: Meta Muse Glimmer 30B** (`meta/muse-glimmer-30b`), OpenRouter üzerinden OpenAI uyumlu Chat Completions API ile çağrılır (`ai/myosa/common/config.py`, `ai/myosa/ajanlar/llm.py`). Ajanlar OpenAI Agents SDK ile kurulur; model `LLM_MODEL` / `LLM_BASE_URL` ortam değişkenleriyle değiştirilebilir. Glimmer'da düşünme kapatılamadığı için gecikmeyi düşürmek adına `reasoning_effort` en düşük seviyeye (`low`) çekilir.
+
+Glimmer ürünün merkezinde dört ajan olarak çalışır:
+
+| Ajan | Ne yapar | Teknik |
+|---|---|---|
+| **Hasta ajanı** | Hastayla sesli/yazılı sohbet eder; "Ben ne yapıyordum?", "İlacımı içtim mi?" gibi tekrar eden sorulara hastanın **kendi sözünü** geri vererek cevap verir ("Eczaneye gidecektin, 10:40'ta çıkacağını söylemiştin."). | Tool calling: takvim, ilaç durumu, son eylem, konum, hafıza araması |
+| **Çıkarım ajanı** | Hastanın her cümlesinden eylem, kişi, zaman ve duyguyu çıkarır; kişisel hafızaya yazar. Hastanın cevabını bekletmez, paralel çalışır. | Yapılandırılmış JSON çıktı |
+| **Refakatçi ajanı** | "Annem bugün nasıldı?" sorusuna günün kayıtlarından, ilaç ve konum verisinden Markdown özet çıkarır; teşhis dili kullanmaz. | Tool calling + retrieval |
+| **Yönlendirici** | Girdinin hangi ajana gideceğine ve aciliyetine karar verir. | Pydantic şemasıyla yapılandırılmış çıktı; bozuk çıktıda kural tabanlı yedek |
+
+**Araçlar (tool calling):** Ajanlar 9 MCP tarzı araç sunucusundaki ~30 aracı çağırır (`ai/myosa/mcp_servers/`): `bakim` (takvim, ilaç, `get_current_activity`), `hafiza` (`search_memories`, `get_person_context`), `konum` (güvenli bölge, eve rota), `analiz` (günlük değişim ve risk penceresi), `rapor`, `bildirim`, `giyilebilir`, `kocluk`, `arastirma`.
+
+**Retrieval:** Hastanın geçmiş sözleri ve kişiler vektör aramasıyla bulunur (`search_memories`); demo için bağımlılıksız bir hashing-trick gömmesi kullanılır (`ai/myosa/common/embedding.py`).
+
+**Güvenlik sınırları (model dışı, deterministik):**
+- Acil durum, güvenli bölge, çift doz ve bildirim sınırı kuralları Postgres'te çalışır; AI servisi çökse bile devam eder. AI `kırmızı` bildirim yazamaz.
+- Acil anahtar kelimeler ("kayboldum", "düştüm"…) LLM'e gitmeden acil zincirini başlatır.
+- Modelin araç çağrısını metin olarak sızdırması yakalanır ve cevap yeniden üretilir; teşhis dili cevaptan temizlenir.
+- Konuşma cihazda yazıya dökülür (`speech_to_text`); sunucuya ham ses değil yalnızca metin gider.
+
+**Muse Image:** Sunumdaki anı görselleri Meta Muse Image ile üretildi.
+
+Testler sahte bir LLM (`ai/myosa/ajanlar/fake_llm.py`) ile API anahtarı olmadan çalışır.
 
 ## Lisans
 
