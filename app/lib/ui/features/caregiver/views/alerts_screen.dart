@@ -42,7 +42,6 @@ class _UyariKarti extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     return Card(
       child: InkWell(
-        borderRadius: BorderRadius.circular(MyosaRadius.md),
         onTap: () => context.push(Routes.uyari(bildirim.id)),
         child: Padding(
           padding: const EdgeInsets.all(MyosaSpacing.md),
@@ -143,7 +142,7 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
                   children: [
                     SeviyeCipi(seviye: b.seviye),
                     const SizedBox(width: MyosaSpacing.sm),
-                    Icon(
+                    MyosaIkon(
                       b.kaynak == UyariKaynagi.kural
                           ? MyosaIcons.kural
                           : MyosaIcons.ai,
@@ -186,7 +185,7 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
                   FilledButton.icon(
                     onPressed: () =>
                         _calistir(vm.ustlen(b.id), l10n.alertTakenOverInfo),
-                    icon: const Icon(MyosaIcons.ustlen),
+                    icon: const MyosaIkon(MyosaIcons.ustlen),
                     label: Text(l10n.alertTakeOver),
                   ),
                 SectionTitle(l10n.alertFeedbackTitle),
@@ -213,7 +212,7 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
                           ),
                           l10n.alertFeedbackSaved,
                         ),
-                        icon: const Icon(MyosaIcons.dogru),
+                        icon: const MyosaIkon(MyosaIcons.dogru),
                         label: Text(l10n.alertCorrect),
                       ),
                     ),
@@ -228,7 +227,7 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
                           ),
                           l10n.alertFeedbackSaved,
                         ),
-                        icon: const Icon(MyosaIcons.normal),
+                        icon: const MyosaIkon(MyosaIcons.normal),
                         label: Text(l10n.alertNormal),
                       ),
                     ),

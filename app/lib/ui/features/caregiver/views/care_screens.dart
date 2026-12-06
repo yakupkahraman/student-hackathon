@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../di/session.dart';
+import '../../../../domain/models/ilac.dart';
 import '../../../../domain/models/kayit.dart';
 import '../../../../domain/models/notlar.dart';
 import '../../../core/l10n/app_localizations.dart';
@@ -38,7 +39,7 @@ class TimelineScreen extends ConsumerWidget {
                   OlayTuru.ilac => (MyosaIcons.ilac, l10n.timelineMed),
                 };
                 return ListTile(
-                  leading: Icon(ikon),
+                  leading: MyosaIkon(ikon),
                   title: Text(
                     o.metin,
                     maxLines: 2,
@@ -71,7 +72,7 @@ class CalendarScreen extends ConsumerWidget {
           isScrollControlled: true,
           builder: (_) => const _TakvimFormu(),
         ),
-        icon: const Icon(MyosaIcons.ekle),
+        icon: const MyosaIkon(MyosaIcons.ekle),
         label: Text(l10n.add),
       ),
       body: AsyncView(
@@ -82,14 +83,14 @@ class CalendarScreen extends ConsumerWidget {
                 children: [
                   for (final p in plan)
                     ListTile(
-                      leading: const Icon(MyosaIcons.takvim),
+                      leading: const MyosaIkon(MyosaIcons.takvim),
                       title: Text(p.baslik),
                       subtitle: Text(
                         [Bicim.gunVeSaat(p.baslangic), ?p.yerAdi].join(' · '),
                       ),
                       trailing: IconButton(
                         tooltip: l10n.delete,
-                        icon: const Icon(MyosaIcons.sil),
+                        icon: const MyosaIkon(MyosaIcons.sil),
                         onPressed: () async {
                           final ok = await ref
                               .read(careViewModelProvider.notifier)
@@ -173,7 +174,7 @@ class _TakvimFormuState extends ConsumerState<_TakvimFormu> {
             children: [
               Expanded(
                 child: OutlinedButton.icon(
-                  icon: const Icon(MyosaIcons.takvim),
+                  icon: const MyosaIkon(MyosaIcons.takvim),
                   label: Text(Bicim.gun(_gun)),
                   onPressed: () async {
                     final secilen = await showDatePicker(
@@ -188,7 +189,7 @@ class _TakvimFormuState extends ConsumerState<_TakvimFormu> {
               ),
               const SizedBox(width: MyosaSpacing.sm),
               OutlinedButton.icon(
-                icon: const Icon(MyosaIcons.saat),
+                icon: const MyosaIkon(MyosaIcons.saat),
                 label: Text(_saat.format(context)),
                 onPressed: () async {
                   final secilen = await showTimePicker(
@@ -242,7 +243,7 @@ class MedicationScreen extends ConsumerWidget {
                   ? IlacSatiri(durum: d)
                   : ListTile(
                       contentPadding: EdgeInsets.zero,
-                      leading: Icon(
+                      leading: MyosaIkon(
                         d.alindi ? MyosaIcons.tamam : MyosaIcons.uyari,
                         color: d.alindi
                             ? MyosaColors.basariMetin
@@ -292,7 +293,7 @@ class NotesScreen extends ConsumerWidget {
                       children: [
                         for (final n in notlar)
                           ListTile(
-                            leading: const Icon(MyosaIcons.not),
+                            leading: const MyosaIkon(MyosaIcons.not),
                             title: Text(n.metin),
                             subtitle: Text(Bicim.gunVeSaat(n.zaman)),
                           ),
@@ -342,7 +343,7 @@ class MessagesScreen extends ConsumerWidget {
                       children: [
                         for (final m in mesajlar)
                           ListTile(
-                            leading: Icon(
+                            leading: MyosaIkon(
                               m.durum == MesajDurumu.iletildi
                                   ? MyosaIcons.tamam
                                   : MyosaIcons.saat,
@@ -426,7 +427,7 @@ class _MetinGirisiState extends State<_MetinGirisi> {
             IconButton.filled(
               tooltip: AppLocalizations.of(context).send,
               onPressed: _gonderiliyor ? null : _gonder,
-              icon: const Icon(MyosaIcons.gonder),
+              icon: const MyosaIkon(MyosaIcons.gonder),
             ),
           ],
         ),
@@ -452,7 +453,7 @@ class ReportsScreen extends ConsumerWidget {
               .raporOlustur();
           if (!ok && context.mounted) hataGoster(context);
         },
-        icon: const Icon(MyosaIcons.rapor),
+        icon: const MyosaIkon(MyosaIcons.rapor),
         label: Text(l10n.reportCreate),
       ),
       body: AsyncView<List<Rapor>>(

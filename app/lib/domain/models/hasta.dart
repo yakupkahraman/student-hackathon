@@ -1,6 +1,9 @@
 import '../../utils/json.dart';
 import 'gun_saati.dart';
 
+/// `hastalar.evre` değerleri. Arayüzde teşhis dili yerine "günlük yardım ihtiyacı" olarak sorulur.
+enum Evre { hafif, orta, ileri }
+
 /// `hastalar` tablosunun satırı.
 class Hasta {
   const Hasta({

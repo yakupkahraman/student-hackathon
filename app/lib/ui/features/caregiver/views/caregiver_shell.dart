@@ -7,8 +7,10 @@ import '../../../../di/session.dart';
 import '../../../../routing/routes.dart';
 import '../../../core/l10n/app_localizations.dart';
 import '../../../core/theme/myosa_icons.dart';
+import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/common.dart';
 import '../view_models/caregiver_view_models.dart';
+import 'add_patient_screen.dart';
 import 'alerts_screen.dart';
 import 'chat_screen.dart';
 import 'map_screen.dart';
@@ -34,6 +36,7 @@ class _CaregiverShellState extends ConsumerState<CaregiverShell> {
         .where((b) => b.acik)
         .length;
     final hastaId = ref.watch(aktifHastaIdProvider);
+    if (hastaId case AsyncData(value: null)) return const AddPatientScreen();
 
     final basliklar = [
       l10n.caregiverHomeTitle(hastaAdi),
@@ -49,53 +52,71 @@ class _CaregiverShellState extends ConsumerState<CaregiverShell> {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (_, _) =>
             EmptyState(icon: MyosaIcons.uyari, message: l10n.genericError),
-        data: (id) => id == null
-            ? EmptyState(icon: MyosaIcons.bilgi, message: l10n.noPatient)
-            : IndexedStack(
-                index: _sekme,
-                children: [
-                  StatusScreen(
-                    onUyarilaraGit: () => setState(() => _sekme = 1),
-                  ),
-                  const AlertsScreen(),
-                  const MapScreen(),
-                  const ChatScreen(),
-                  const _DahaFazla(),
-                ],
-              ),
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _sekme,
-        onDestinationSelected: (i) => setState(() => _sekme = i),
-        destinations: [
-          NavigationDestination(
-            icon: const Icon(MyosaIcons.durum),
-            label: l10n.tabStatus,
-          ),
-          NavigationDestination(
-            icon: Badge(
-              isLabelVisible: acikUyari > 0,
-              label: Text('$acikUyari'),
-              child: const Icon(MyosaIcons.uyarilar),
+        data: (_) => IndexedStack(
+          index: _sekme,
+          children: [
+            StatusScreen(
+              onUyarilaraGit: () => setState(() => _sekme = 1),
+              onHaritayaGit: () => setState(() => _sekme = 2),
+              onSor: (soru) {
+                setState(() => _sekme = 3);
+                if (soru != null) {
+                  ref.read(chatViewModelProvider.notifier).gonder(soru);
+                }
+              },
             ),
-            label: l10n.tabAlerts,
+            const AlertsScreen(),
+            const MapScreen(),
+            const ChatScreen(),
+            const _DahaFazla(),
+          ],
+        ),
+      ),
+      // Zeminle aynı renk; içerikten yalnızca ince bir çizgiyle ayrılır.
+      bottomNavigationBar: DecoratedBox(
+        decoration: const BoxDecoration(
+          border: Border(
+            top: BorderSide(
+              color: MyosaColors.kenarlik,
+              width: MyosaSizes.cizgiInce,
+            ),
           ),
-          NavigationDestination(
-            icon: const Icon(MyosaIcons.harita),
-            label: l10n.tabMap,
-          ),
-          NavigationDestination(
-            icon: const Icon(MyosaIcons.sohbet),
-            label: l10n.tabAsk,
-          ),
-          NavigationDestination(
-            icon: const Icon(MyosaIcons.dahaFazla),
-            label: l10n.tabMore,
-          ),
-        ],
+        ),
+        child: NavigationBar(
+          selectedIndex: _sekme,
+          onDestinationSelected: (i) => setState(() => _sekme = i),
+          destinations: [
+            for (final (ikon, etiket, rozet) in [
+              (MyosaIcons.durum, l10n.tabStatus, 0),
+              (MyosaIcons.uyarilar, l10n.tabAlerts, acikUyari),
+              (MyosaIcons.harita, l10n.tabMap, 0),
+              (MyosaIcons.sohbet, l10n.tabAsk, 0),
+              (MyosaIcons.dahaFazla, l10n.tabMore, 0),
+            ])
+              NavigationDestination(
+                icon: _Rozetli(sayi: rozet, child: MyosaIkon(ikon)),
+                selectedIcon: _Rozetli(
+                  sayi: rozet,
+                  child: MyosaIkon(ikon, dolu: true),
+                ),
+                label: etiket,
+              ),
+          ],
+        ),
       ),
     );
   }
+}
+
+class _Rozetli extends StatelessWidget {
+  const _Rozetli({required this.sayi, required this.child});
+
+  final int sayi;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      Badge(isLabelVisible: sayi > 0, label: Text('$sayi'), child: child);
 }
 
 class _DahaFazla extends ConsumerWidget {
@@ -117,14 +138,14 @@ class _DahaFazla extends ConsumerWidget {
       children: [
         for (final (ikon, ad, yol) in ogeler)
           ListTile(
-            leading: Icon(ikon),
+            leading: MyosaIkon(ikon),
             title: Text(ad),
-            trailing: const Icon(MyosaIcons.ileri),
+            trailing: const MyosaIkon(MyosaIcons.ileri),
             onTap: () => context.push(yol),
           ),
         const Divider(),
         ListTile(
-          leading: const Icon(MyosaIcons.cikis),
+          leading: const MyosaIkon(MyosaIcons.cikis),
           title: Text(l10n.signOut),
           onTap: () => ref.read(authRepositoryProvider).cikisYap(),
         ),

@@ -57,6 +57,13 @@ class HastaHata extends HastaIcerigi {
   final HastaHatasi tur;
 }
 
+/// Sohbet geçmişinin bir satırı. Ekranda baloncuk olarak çizilir.
+class SohbetBalonu {
+  const SohbetBalonu({required this.hastadan, required this.metin});
+  final bool hastadan;
+  final String metin;
+}
+
 /// Açık acil olay varsa içerik alanını o belirler.
 enum AcilGorunum { iyiMisin, yardimGeliyor, yardimSorusu, aramaEkrani }
 
@@ -69,7 +76,9 @@ class PatientHomeState {
     this.refakatci,
     this.acil,
     this.bekleyenIlac,
+    this.bugunIlaclari = const [],
     this.dinliyor = false,
+    this.balonlar = const [],
   });
 
   final Hasta? hasta;
@@ -79,7 +88,11 @@ class PatientHomeState {
   final Refakatci? refakatci;
   final AcilOlay? acil;
   final IlacSaati? bekleyenIlac;
+  final List<IlacGunDurumu> bugunIlaclari;
   final bool dinliyor;
+
+  /// Eskiden yeniye. Boşsa karşılama gösterilir.
+  final List<SohbetBalonu> balonlar;
 
   AcilGorunum? get acilGorunum => switch (acil?.adim) {
     null || AcilAdimi.kapandi => null,
@@ -96,10 +109,12 @@ class HastaEtkilesimi {
   const HastaEtkilesimi({
     this.icerik = const Karsilama(),
     this.dinliyor = false,
+    this.balonlar = const [],
   });
 
   final HastaIcerigi icerik;
   final bool dinliyor;
+  final List<SohbetBalonu> balonlar;
 }
 
 /// Ekranın tamamı: sunucu verisi + etkileşim.
@@ -108,6 +123,8 @@ final patientHomeStateProvider = Provider<PatientHomeState>((ref) {
   final simdi =
       ref.watch(simdiProvider).value ?? ref.watch(clockProvider).now();
   final refakatcilar = ref.watch(refakatcilerProvider).value ?? const [];
+  final ilacSaatleri = ref.watch(ilacSaatleriProvider).value ?? const [];
+  final ilacKayitlari = ref.watch(ilacKayitlariProvider).value ?? const [];
   return PatientHomeState(
     hasta: ref.watch(aktifHastaProvider).value,
     simdi: simdi,
@@ -117,13 +134,15 @@ final patientHomeStateProvider = Provider<PatientHomeState>((ref) {
     ),
     refakatci: refakatcilar.firstOrNull,
     acil: ref.watch(aktifAcilProvider).value,
-    bekleyenIlac: bekleyenIlac(
-      ref.watch(ilacSaatleriProvider).value ?? const [],
-      ref.watch(ilacKayitlariProvider).value ?? const [],
-      simdi,
+    bekleyenIlac: bekleyenIlac(ilacSaatleri, ilacKayitlari, simdi),
+    bugunIlaclari: ilacGunDurumu(
+      ilacSaatleri,
+      ilacKayitlari,
+      DateTime(simdi.year, simdi.month, simdi.day),
     ),
     icerik: etkilesim.icerik,
     dinliyor: etkilesim.dinliyor,
+    balonlar: etkilesim.balonlar,
   );
 });
 
@@ -139,8 +158,11 @@ class PatientHomeViewModel extends Notifier<HastaEtkilesimi> {
 
   HastaIcerigi get _icerik => state.icerik;
   bool get _dinliyor => state.dinliyor;
-  set _dinliyor(bool deger) =>
-      state = HastaEtkilesimi(icerik: state.icerik, dinliyor: deger);
+  set _dinliyor(bool deger) => state = HastaEtkilesimi(
+    icerik: state.icerik,
+    dinliyor: deger,
+    balonlar: state.balonlar,
+  );
 
   // patientHomeStateProvider bu Notifier'ı izlediği için buradan okunamaz (Riverpod döngü hatası);
   // komutlar aynı veriyi kaynak provider'lardan alır.
@@ -162,14 +184,39 @@ class PatientHomeViewModel extends Notifier<HastaEtkilesimi> {
       (_, next) => next.whenData(_ciktilarGeldi),
       fireImmediately: true,
     );
+    // Acil sırasında gelen "Yardım geliyor" gibi duyurular olay kapanınca yanıltıcı olur.
+    ref.listen(aktifAcilProvider, (onceki, simdiki) {
+      bool acikMi(AcilOlay? o) => o != null && o.adim != AcilAdimi.kapandi;
+      if (acikMi(onceki?.value) &&
+          !acikMi(simdiki.value) &&
+          _icerik is Duyuru) {
+        _goster(const Karsilama());
+      }
+    });
     return const HastaEtkilesimi();
   }
 
   void _goster(HastaIcerigi icerik, {String? seslendir}) {
-    state = HastaEtkilesimi(icerik: icerik, dinliyor: state.dinliyor);
+    state = HastaEtkilesimi(
+      icerik: icerik,
+      dinliyor: state.dinliyor,
+      balonlar: state.balonlar,
+    );
     if (seslendir != null) {
       unawaited(ref.read(ttsServiceProvider).konus(seslendir));
     }
+  }
+
+  /// Hafızası zayıf biri için uzun geçmiş kafa karıştırır; yalnızca son birkaç tur tutulur.
+  void _balonEkle(SohbetBalonu balon) {
+    final balonlar = [...state.balonlar, balon];
+    state = HastaEtkilesimi(
+      icerik: state.icerik,
+      dinliyor: state.dinliyor,
+      balonlar: balonlar.length > sohbetBalonSiniri
+          ? balonlar.sublist(balonlar.length - sohbetBalonSiniri)
+          : balonlar,
+    );
   }
 
   // Konuşma ---------------------------------------------------------------------
@@ -235,6 +282,7 @@ class PatientHomeViewModel extends Notifier<HastaEtkilesimi> {
       );
     }
 
+    _balonEkle(SohbetBalonu(hastadan: true, metin: metin));
     _goster(Dusunuyor(metin));
     _araCumle?.cancel();
     _araCumle = Timer(Sureler.araCumle, () {
@@ -254,6 +302,7 @@ class PatientHomeViewModel extends Notifier<HastaEtkilesimi> {
             zaman: ref.read(clockProvider).now(),
           );
       _araCumle?.cancel();
+      _balonEkle(SohbetBalonu(hastadan: false, metin: cevap.ekranMetni));
       _goster(Cevap(cevap.ekranMetni), seslendir: cevap.konusmaMetni);
       // `acil_basladi` için ayrıca iş yok: acil olay Realtime ile gelip içerik alanını değiştirir.
       for (final eylem in cevap.eylemler.whereType<AraEylemi>()) {
@@ -319,6 +368,8 @@ class PatientHomeViewModel extends Notifier<HastaEtkilesimi> {
     if (olay == null) return false;
     return _dene(() => ref.read(acilRepositoryProvider).yardimAra(olay.id));
   }
+
+  Future<void> cikisYap() => ref.read(authRepositoryProvider).cikisYap();
 
   Future<bool> refakatciyiAra() async {
     final telefon = _refakatci?.telefon;

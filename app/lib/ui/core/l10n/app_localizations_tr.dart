@@ -16,7 +16,25 @@ class AppLocalizationsTr extends AppLocalizations {
   String get genericError => 'Bir şey ters gitti. Tekrar deneyin.';
 
   @override
-  String get loginTitle => 'Hesabınızla giriş yapın';
+  String get welcomeTagline => 'Sen anlat, o hatırlasın.';
+
+  @override
+  String get welcomeSubtitle => 'Sevdiğiniz kişinin her gün yanında.';
+
+  @override
+  String get welcomeStart => 'Başlayalım';
+
+  @override
+  String get haveAccount => 'Hesabınız var mı?';
+
+  @override
+  String get noAccount => 'Hesabınız yok mu?';
+
+  @override
+  String get loginTitle => 'Tekrar hoş geldiniz';
+
+  @override
+  String get loginSubtitle => 'Hesabınıza giriş yapın.';
 
   @override
   String get loginEmail => 'E-posta';
@@ -31,13 +49,145 @@ class AppLocalizationsTr extends AppLocalizations {
   String get loginError => 'Giriş yapılamadı. E-posta ve şifreyi kontrol edin.';
 
   @override
+  String get roleTitle => 'Myosa\'yı kim kullanacak?';
+
+  @override
+  String get roleSubtitle => 'Size uygun ekranı hazırlayalım.';
+
+  @override
+  String get roleCaregiver => 'Bir yakınıma eşlik ediyorum';
+
+  @override
+  String get roleCaregiverDesc =>
+      'Hesap açın, yakınınızı ekleyin ve gününü birlikte takip edin.';
+
+  @override
+  String get rolePatient => 'Kendim için';
+
+  @override
+  String get rolePatientDesc =>
+      'Yakınınızın verdiği kodla bağlanın. Siz anlatın, Myosa hatırlasın.';
+
+  @override
+  String get codeTitle => 'Bağlantı kodunu girin';
+
+  @override
+  String get codeSubtitle =>
+      'Kodu yakınınız kendi telefonundaki Myosa\'dan alır. 6 rakamdan oluşur.';
+
+  @override
+  String get codeLabel => 'Bağlantı kodu';
+
+  @override
+  String get codeSubmit => 'Bağlan';
+
+  @override
+  String get codeShort => 'Kod 6 rakamdan oluşur. Rakamların hepsini girin.';
+
+  @override
+  String get codeInvalid =>
+      'Bu kod çalışmadı. Rakamları kontrol edin ya da yakınınızdan yeni bir kod isteyin.';
+
+  @override
+  String get addPatientTitle => 'Yakınınızı ekleyin';
+
+  @override
+  String get addPatientSubtitle =>
+      'Bilgilerini girin, size onun telefonunda gireceği bir kod verelim.';
+
+  @override
+  String get addPatientName => 'Adı soyadı';
+
+  @override
+  String get addPatientNickname => 'Takma adı';
+
+  @override
+  String get addPatientNicknameHelp =>
+      'Raporlarda ve özetlerde gerçek adı yerine bu görünür. Örneğin: A. Hanım';
+
+  @override
+  String get addPatientNeed => 'Günlük yardım ihtiyacı';
+
+  @override
+  String get needLow => 'Az';
+
+  @override
+  String get needMid => 'Orta';
+
+  @override
+  String get needHigh => 'Çok';
+
+  @override
+  String get addPatientSubmit => 'Kod oluştur';
+
+  @override
+  String get addPatientMissing =>
+      'Adı soyadı ve takma adı alanlarını doldurun.';
+
+  @override
+  String get inviteTitle => 'Bağlantı kodu hazır';
+
+  @override
+  String inviteBody(String ad) {
+    return '$ad kendi telefonunda Myosa\'yı açıp \"Kendim için\"e dokunsun ve bu kodu girsin. Kod 24 saat geçerli.';
+  }
+
+  @override
+  String get inviteWaiting => 'Bağlanmasını bekliyoruz…';
+
+  @override
+  String get inviteNewCode => 'Yeni kod oluştur';
+
+  @override
+  String get signupTitle => 'Hesap oluşturun';
+
+  @override
+  String get signupSubtitle => 'Sevdiğiniz kişinin günü sessiz geçmesin.';
+
+  @override
+  String get signupName => 'Ad soyad';
+
+  @override
+  String get signupPhone => 'Telefon';
+
+  @override
+  String get signupPhoneHint =>
+      'Hasta ekranındaki arama düğmesi bu numarayı arar.';
+
+  @override
+  String signupPasswordHint(int sayi) {
+    return 'En az $sayi karakter';
+  }
+
+  @override
+  String get signupSubmit => 'Hesap oluştur';
+
+  @override
+  String get signupMissing =>
+      'Ad, telefon, e-posta ve şifre alanlarını doldurun.';
+
+  @override
+  String signupShortPassword(int sayi) {
+    return 'Şifre en az $sayi karakter olmalı.';
+  }
+
+  @override
+  String get signupError =>
+      'Hesap oluşturulamadı. Bilgileri kontrol edip tekrar deneyin.';
+
+  @override
+  String get signupCheckEmailTitle => 'E-postanızı onaylayın';
+
+  @override
+  String signupCheckEmail(String eposta) {
+    return '$eposta adresine bir onay bağlantısı gönderdik. Bağlantıya dokunduktan sonra giriş yapın.';
+  }
+
+  @override
   String get profileMissing => 'Bu hesaba bağlı bir Myosa profili bulunamadı.';
 
   @override
   String get signOut => 'Çıkış yap';
-
-  @override
-  String get noPatient => 'Bu hesaba bağlı bir hasta bulunamadı.';
 
   @override
   String get add => 'Ekle';
@@ -62,17 +212,33 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String patientGreeting(String ad) {
-    return 'Merhaba $ad! Bir şey sormak istersen Konuş düğmesine bas.';
+    return 'Merhaba $ad.';
   }
+
+  @override
+  String get patientGreetingHint =>
+      'Bugün neler yaptın, neler yapacaksın? Sen anlat, ben hatırlayayım. Mikrofona dokun ya da yaz.';
 
   @override
   String get patientTalk => 'Konuş';
 
   @override
+  String get patientType => 'Yaz';
+
+  @override
+  String get patientTypeHint => 'Bir şey yaz…';
+
+  @override
+  String get patientSend => 'Gönder';
+
+  @override
+  String get patientCloseKeyboard => 'Yazmayı kapat';
+
+  @override
   String get patientListening => 'Dinliyorum';
 
   @override
-  String get patientListeningHint => 'Seni dinliyorum, konuşabilirsin.';
+  String get patientListeningHint => 'Seni dinliyorum. Anlat, ben hatırlarım.';
 
   @override
   String get patientThinking => 'Bir bakayım…';
@@ -160,12 +326,12 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String patientMedSaved(String etiket) {
-    return 'Tamam, $etiket kaydedildi. Teşekkürler.';
+    return 'Tamam, $etiket içtiğini not ettim. Sorarsan hatırlatırım.';
   }
 
   @override
   String patientMedAlreadyTaken(String etiket, String saat) {
-    return '$etiket bugün zaten içildi (saat $saat). Tekrar içmene gerek yok.';
+    return '$etiket bugün içilmiş (saat $saat), not ettim. Tekrar içmene gerek yok.';
   }
 
   @override
@@ -175,6 +341,54 @@ class AppLocalizationsTr extends AppLocalizations {
   String patientNextPlan(String saat, String baslik) {
     return 'Sıradaki: $saat $baslik';
   }
+
+  @override
+  String get patientAccountTitle => 'Hesabım';
+
+  @override
+  String get patientAccountOpen => 'Hesabımı aç';
+
+  @override
+  String get patientYourCaregiver => 'Yakının';
+
+  @override
+  String get patientNoCaregiver => 'Bağlı yakın yok';
+
+  @override
+  String get patientSignOutTitle => 'Çıkış yapılsın mı?';
+
+  @override
+  String get patientSignOutBody =>
+      'Tekrar bağlanmak için yakınından yeni bir kod alman gerekir.';
+
+  @override
+  String get cancel => 'Vazgeç';
+
+  @override
+  String get patientTodayMeds => 'İlaçlar';
+
+  @override
+  String patientMedsProgress(int alinan, int toplam) {
+    return '$alinan / $toplam içildi';
+  }
+
+  @override
+  String get patientNoMeds => 'İlaç yok';
+
+  @override
+  String get patientNextTitle => 'Sıradaki';
+
+  @override
+  String get patientNoPlanShort => 'Plan yok';
+
+  @override
+  String get patientAskToday => 'Ben ne yapıyordum?';
+
+  @override
+  String get patientAskMeds => 'İlaçlarımı içtim mi?';
+
+  @override
+  String get patientAskChat => 'Biraz sohbet edelim';
 
   @override
   String get reminderMedTitle => 'İlaç zamanı';
@@ -238,6 +452,16 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get statusNoOpenAlerts => 'Açık uyarı yok.';
+
+  @override
+  String statusOpenAlerts(int sayi) {
+    String _temp0 = intl.Intl.pluralLogic(
+      sayi,
+      locale: localeName,
+      other: '$sayi açık uyarı',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get statusLocation => 'Konum';
@@ -365,8 +589,20 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String chatEmpty(String ad) {
-    return '$ad hakkında soru sorun. Örneğin: Bugün nasıldı?';
+    return '$ad ne anlattıysa Myosa hatırlıyor.';
   }
+
+  @override
+  String get askTitle => 'Myosa\'ya sor';
+
+  @override
+  String get askHowWasDay => 'Bugün nasıldı?';
+
+  @override
+  String get askMeds => 'İlaçlarını içti mi?';
+
+  @override
+  String get askWhere => 'Bugün nereye gitti?';
 
   @override
   String get chatUnavailable => 'Myosa şu an cevap veremiyor.';
@@ -400,7 +636,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get notesExplain =>
-      'Notlar Myosa\'nın günlük düzeni anlamasına yardım eder.';
+      'Alışkanlıklarını yazın; Myosa onun gününü bu notlarla daha iyi anlar.';
 
   @override
   String get notesEmpty => 'Henüz not yok.';

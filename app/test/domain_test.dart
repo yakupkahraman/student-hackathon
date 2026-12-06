@@ -9,7 +9,6 @@ import 'package:myosa/domain/models/sohbet.dart';
 import 'package:myosa/domain/models/takvim_ogesi.dart';
 import 'package:myosa/routing/router.dart';
 import 'package:myosa/routing/routes.dart';
-import 'package:myosa/ui/features/caregiver/view_models/caregiver_view_models.dart';
 import 'package:myosa/ui/features/patient/view_models/patient_home_view_model.dart';
 
 IlacKaydi _kayit(String saatId, DateTime gun) => IlacKaydi(
@@ -98,9 +97,18 @@ void main() {
       expect(yonlendir(const AsyncLoading(), Routes.giris), Routes.splash);
     });
 
-    test('oturum yoksa giriş', () {
-      expect(yonlendir(const AsyncData(null), Routes.splash), Routes.giris);
+    test('oturum yoksa karşılama; giriş ve kayıt açık kalır', () {
+      expect(yonlendir(const AsyncData(null), Routes.splash), Routes.karsilama);
+      expect(yonlendir(const AsyncData(null), Routes.demo), Routes.karsilama);
+      expect(yonlendir(const AsyncData(null), Routes.karsilama), isNull);
       expect(yonlendir(const AsyncData(null), Routes.giris), isNull);
+      expect(yonlendir(const AsyncData(null), Routes.kayit), isNull);
+    });
+
+    test('profil yüklenemezse karşılama', () {
+      final hata = AsyncError<Profil?>(Exception('ağ'), StackTrace.empty);
+      expect(yonlendir(hata, Routes.splash), Routes.karsilama);
+      expect(yonlendir(hata, Routes.giris), isNull);
     });
 
     test('rol kendi ana ekranına gider ve diğer role giremez', () {

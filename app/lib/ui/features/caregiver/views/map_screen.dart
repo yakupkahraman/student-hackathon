@@ -71,7 +71,7 @@ class MapScreen extends ConsumerWidget {
                       point: LatLng(son.enlem, son.boylam),
                       width: MyosaSizes.haritaIsaret,
                       height: MyosaSizes.haritaIsaret,
-                      child: const Icon(
+                      child: const MyosaIkon(
                         MyosaIcons.konum,
                         color: MyosaColors.uyariKirmizi,
                         size: MyosaSizes.haritaIsaret,
@@ -86,7 +86,7 @@ class MapScreen extends ConsumerWidget {
           padding: const EdgeInsets.all(MyosaSpacing.md),
           child: Row(
             children: [
-              Icon(
+              MyosaIkon(
                 son?.bolgeIci == false ? MyosaIcons.uyari : MyosaIcons.konum,
                 color: son?.bolgeIci == false
                     ? MyosaColors.uyariTuruncu

@@ -2,14 +2,86 @@
   "@@locale": "tr",
   "appTitle": "Myosa",
   "genericError": "Bir şey ters gitti. Tekrar deneyin.",
-  "loginTitle": "Hesabınızla giriş yapın",
+  "welcomeTagline": "Sen anlat, o hatırlasın.",
+  "welcomeSubtitle": "Sevdiğiniz kişinin her gün yanında.",
+  "welcomeStart": "Başlayalım",
+  "haveAccount": "Hesabınız var mı?",
+  "noAccount": "Hesabınız yok mu?",
+  "loginTitle": "Tekrar hoş geldiniz",
+  "loginSubtitle": "Hesabınıza giriş yapın.",
   "loginEmail": "E-posta",
   "loginPassword": "Şifre",
   "loginSubmit": "Giriş yap",
   "loginError": "Giriş yapılamadı. E-posta ve şifreyi kontrol edin.",
+  "roleTitle": "Myosa'yı kim kullanacak?",
+  "roleSubtitle": "Size uygun ekranı hazırlayalım.",
+  "roleCaregiver": "Bir yakınıma eşlik ediyorum",
+  "roleCaregiverDesc": "Hesap açın, yakınınızı ekleyin ve gününü birlikte takip edin.",
+  "rolePatient": "Kendim için",
+  "rolePatientDesc": "Yakınınızın verdiği kodla bağlanın. Siz anlatın, Myosa hatırlasın.",
+  "codeTitle": "Bağlantı kodunu girin",
+  "codeSubtitle": "Kodu yakınınız kendi telefonundaki Myosa'dan alır. 6 rakamdan oluşur.",
+  "codeLabel": "Bağlantı kodu",
+  "codeSubmit": "Bağlan",
+  "codeShort": "Kod 6 rakamdan oluşur. Rakamların hepsini girin.",
+  "codeInvalid": "Bu kod çalışmadı. Rakamları kontrol edin ya da yakınınızdan yeni bir kod isteyin.",
+  "addPatientTitle": "Yakınınızı ekleyin",
+  "addPatientSubtitle": "Bilgilerini girin, size onun telefonunda gireceği bir kod verelim.",
+  "addPatientName": "Adı soyadı",
+  "addPatientNickname": "Takma adı",
+  "addPatientNicknameHelp": "Raporlarda ve özetlerde gerçek adı yerine bu görünür. Örneğin: A. Hanım",
+  "addPatientNeed": "Günlük yardım ihtiyacı",
+  "needLow": "Az",
+  "needMid": "Orta",
+  "needHigh": "Çok",
+  "addPatientSubmit": "Kod oluştur",
+  "addPatientMissing": "Adı soyadı ve takma adı alanlarını doldurun.",
+  "inviteTitle": "Bağlantı kodu hazır",
+  "inviteBody": "{ad} kendi telefonunda Myosa'yı açıp \"Kendim için\"e dokunsun ve bu kodu girsin. Kod 24 saat geçerli.",
+  "@inviteBody": {
+    "placeholders": {
+      "ad": {
+        "type": "String"
+      }
+    }
+  },
+  "inviteWaiting": "Bağlanmasını bekliyoruz…",
+  "inviteNewCode": "Yeni kod oluştur",
+  "signupTitle": "Hesap oluşturun",
+  "signupSubtitle": "Sevdiğiniz kişinin günü sessiz geçmesin.",
+  "signupName": "Ad soyad",
+  "signupPhone": "Telefon",
+  "signupPhoneHint": "Hasta ekranındaki arama düğmesi bu numarayı arar.",
+  "signupPasswordHint": "En az {sayi} karakter",
+  "@signupPasswordHint": {
+    "placeholders": {
+      "sayi": {
+        "type": "int"
+      }
+    }
+  },
+  "signupSubmit": "Hesap oluştur",
+  "signupMissing": "Ad, telefon, e-posta ve şifre alanlarını doldurun.",
+  "signupShortPassword": "Şifre en az {sayi} karakter olmalı.",
+  "@signupShortPassword": {
+    "placeholders": {
+      "sayi": {
+        "type": "int"
+      }
+    }
+  },
+  "signupError": "Hesap oluşturulamadı. Bilgileri kontrol edip tekrar deneyin.",
+  "signupCheckEmailTitle": "E-postanızı onaylayın",
+  "signupCheckEmail": "{eposta} adresine bir onay bağlantısı gönderdik. Bağlantıya dokunduktan sonra giriş yapın.",
+  "@signupCheckEmail": {
+    "placeholders": {
+      "eposta": {
+        "type": "String"
+      }
+    }
+  },
   "profileMissing": "Bu hesaba bağlı bir Myosa profili bulunamadı.",
   "signOut": "Çıkış yap",
-  "noPatient": "Bu hesaba bağlı bir hasta bulunamadı.",
   "add": "Ekle",
   "save": "Kaydet",
   "send": "Gönder",
@@ -17,7 +89,8 @@
   "levelYellow": "Bilgi",
   "levelOrange": "Dikkat",
   "levelRed": "Acil",
-  "patientGreeting": "Merhaba {ad}! Bir şey sormak istersen Konuş düğmesine bas.",
+  "patientGreeting": "Merhaba {ad}.",
+  "patientGreetingHint": "Bugün neler yaptın, neler yapacaksın? Sen anlat, ben hatırlayayım. Mikrofona dokun ya da yaz.",
   "@patientGreeting": {
     "placeholders": {
       "ad": {
@@ -26,8 +99,12 @@
     }
   },
   "patientTalk": "Konuş",
+  "patientType": "Yaz",
+  "patientTypeHint": "Bir şey yaz…",
+  "patientSend": "Gönder",
+  "patientCloseKeyboard": "Yazmayı kapat",
   "patientListening": "Dinliyorum",
-  "patientListeningHint": "Seni dinliyorum, konuşabilirsin.",
+  "patientListeningHint": "Seni dinliyorum. Anlat, ben hatırlarım.",
   "patientThinking": "Bir bakayım…",
   "patientThinkingFiller": "Hmm, bir bakayım…",
   "patientAiError": "Şu an cevap veremiyorum. {kisi} arayalım mı?",
@@ -96,7 +173,7 @@
     }
   },
   "patientMedTaken": "İçtim",
-  "patientMedSaved": "Tamam, {etiket} kaydedildi. Teşekkürler.",
+  "patientMedSaved": "Tamam, {etiket} içtiğini not ettim. Sorarsan hatırlatırım.",
   "@patientMedSaved": {
     "placeholders": {
       "etiket": {
@@ -104,7 +181,7 @@
       }
     }
   },
-  "patientMedAlreadyTaken": "{etiket} bugün zaten içildi (saat {saat}). Tekrar içmene gerek yok.",
+  "patientMedAlreadyTaken": "{etiket} bugün içilmiş (saat {saat}), not ettim. Tekrar içmene gerek yok.",
   "@patientMedAlreadyTaken": {
     "placeholders": {
       "etiket": {
@@ -127,6 +204,31 @@
       }
     }
   },
+  "patientAccountTitle": "Hesabım",
+  "patientAccountOpen": "Hesabımı aç",
+  "patientYourCaregiver": "Yakının",
+  "patientNoCaregiver": "Bağlı yakın yok",
+  "patientSignOutTitle": "Çıkış yapılsın mı?",
+  "patientSignOutBody": "Tekrar bağlanmak için yakınından yeni bir kod alman gerekir.",
+  "cancel": "Vazgeç",
+  "patientTodayMeds": "İlaçlar",
+  "patientMedsProgress": "{alinan} / {toplam} içildi",
+  "@patientMedsProgress": {
+    "placeholders": {
+      "alinan": {
+        "type": "int"
+      },
+      "toplam": {
+        "type": "int"
+      }
+    }
+  },
+  "patientNoMeds": "İlaç yok",
+  "patientNextTitle": "Sıradaki",
+  "patientNoPlanShort": "Plan yok",
+  "patientAskToday": "Ben ne yapıyordum?",
+  "patientAskMeds": "İlaçlarımı içtim mi?",
+  "patientAskChat": "Biraz sohbet edelim",
   "reminderMedTitle": "İlaç zamanı",
   "reminderMedBody": "{etiket} zamanı geldi.",
   "@reminderMedBody": {
@@ -170,6 +272,14 @@
   "moreDemo": "Demo paneli",
   "statusEmergencyActive": "Acil durum sürüyor",
   "statusNoOpenAlerts": "Açık uyarı yok.",
+  "statusOpenAlerts": "{sayi, plural, other{{sayi} açık uyarı}}",
+  "@statusOpenAlerts": {
+    "placeholders": {
+      "sayi": {
+        "type": "int"
+      }
+    }
+  },
   "statusLocation": "Konum",
   "statusUnknown": "Bilinmiyor",
   "statusInZone": "Güvenli bölgede",
@@ -239,7 +349,11 @@
   "alertNoteHint": "Not (isteğe bağlı)",
   "alertFeedbackSaved": "Teşekkürler, kaydedildi.",
   "mapNoLocation": "Henüz konum bilgisi yok.",
-  "chatEmpty": "{ad} hakkında soru sorun. Örneğin: Bugün nasıldı?",
+  "chatEmpty": "{ad} ne anlattıysa Myosa hatırlıyor.",
+  "askTitle": "Myosa'ya sor",
+  "askHowWasDay": "Bugün nasıldı?",
+  "askMeds": "İlaçlarını içti mi?",
+  "askWhere": "Bugün nereye gitti?",
   "@chatEmpty": {
     "placeholders": {
       "ad": {
@@ -257,7 +371,7 @@
   "calendarEmpty": "Yaklaşan plan yok.",
   "calendarTitleField": "Başlık",
   "calendarPlaceField": "Yer (isteğe bağlı)",
-  "notesExplain": "Notlar Myosa'nın günlük düzeni anlamasına yardım eder.",
+  "notesExplain": "Alışkanlıklarını yazın; Myosa onun gününü bu notlarla daha iyi anlar.",
   "notesEmpty": "Henüz not yok.",
   "notesHint": "Örn. Salı günleri pazara gider.",
   "messagesExplain": "Bıraktığınız mesajı Myosa uygun bir anda {ad} için sesli okur.",

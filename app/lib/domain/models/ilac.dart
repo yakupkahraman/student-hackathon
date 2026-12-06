@@ -74,3 +74,18 @@ class IlacGunDurumu {
 
   bool get alindi => kayit != null;
 }
+
+/// Her ilaç saatini o günün kaydıyla eşler; kayıt yoksa henüz alınmamıştır.
+List<IlacGunDurumu> ilacGunDurumu(
+  List<IlacSaati> saatler,
+  List<IlacKaydi> kayitlar,
+  DateTime gun,
+) => [
+  for (final s in saatler)
+    IlacGunDurumu(
+      saat: s,
+      kayit: kayitlar
+          .where((k) => k.ilacSaatiId == s.id && k.tarih == gun)
+          .firstOrNull,
+    ),
+];

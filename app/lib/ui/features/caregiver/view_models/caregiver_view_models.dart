@@ -61,20 +61,6 @@ final statusViewModelProvider = Provider<AsyncValue<DurumOzeti>>((ref) {
   });
 });
 
-List<IlacGunDurumu> ilacGunDurumu(
-  List<IlacSaati> saatler,
-  List<IlacKaydi> kayitlar,
-  DateTime gun,
-) => [
-  for (final s in saatler)
-    IlacGunDurumu(
-      saat: s,
-      kayit: kayitlar
-          .where((k) => k.ilacSaatiId == s.id && k.tarih == gun)
-          .firstOrNull,
-    ),
-];
-
 // Uyarılar --------------------------------------------------------------------------
 
 final alertsViewModelProvider = NotifierProvider<AlertsViewModel, void>(

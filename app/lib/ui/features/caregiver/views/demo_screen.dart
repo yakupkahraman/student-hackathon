@@ -27,12 +27,15 @@ class DemoScreen extends ConsumerWidget {
       ok ? bilgiGoster(context, l10n.demoDone) : hataGoster(context);
     }
 
-    Widget dugme(String etiket, IconData ikon, Future<bool> Function() islem) =>
-        OutlinedButton.icon(
-          onPressed: calisiyor ? null : () => calistir(islem()),
-          icon: Icon(ikon),
-          label: Text(etiket),
-        );
+    Widget dugme(
+      String etiket,
+      MyosaIkonVerisi ikon,
+      Future<bool> Function() islem,
+    ) => OutlinedButton.icon(
+      onPressed: calisiyor ? null : () => calistir(islem()),
+      icon: MyosaIkon(ikon),
+      label: Text(etiket),
+    );
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.moreDemo)),
@@ -42,7 +45,7 @@ class DemoScreen extends ConsumerWidget {
           if (calisiyor) const LinearProgressIndicator(),
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: const Icon(MyosaIcons.saat),
+            leading: const MyosaIkon(MyosaIcons.saat),
             title: Text(
               simdi == null ? '' : l10n.demoClock(Bicim.gunVeSaat(simdi)),
             ),
@@ -107,7 +110,7 @@ class DemoScreen extends ConsumerWidget {
               foregroundColor: MyosaColors.uyariUzeri,
             ),
             onPressed: calisiyor ? null : () => calistir(vm.sifirla()),
-            icon: const Icon(MyosaIcons.sifirla),
+            icon: const MyosaIkon(MyosaIcons.sifirla),
             label: Text(l10n.demoReset),
           ),
         ],
